@@ -114,6 +114,18 @@ body.platform {overflow-wrap:anywhere}
 .impact strong {color:#0e5a4b}
 .impact span {color:#506665;font-size:.9rem}
 .platform .success {color:#11603e;font-weight:650}
+#desk-review {border-top:4px solid #168677;scroll-margin:1rem}
+#desk-error:empty {display:none}
+#desk-steps {display:flex;gap:.4rem;flex-wrap:wrap;list-style:none;padding:0;margin:.9rem 0 1rem}
+#desk-steps li {flex:1 1 7rem;font-size:.86rem;font-weight:650;background:#f0f3f1;color:#466461;padding:.45rem .65rem;border-radius:.35rem}
+#desk-steps .complete {background:#ddede4;color:#145444}
+#desk-steps [aria-current] {background:#15544d;color:white}
+#desk-review .primary {background:#15544d;color:white;border-color:#15544d}
+#desk-review .primary:hover {background:#0e443d}
+#desk-review .intent {display:flex;align-items:baseline;gap:.5rem}
+#desk-review .intent input {width:auto;min-width:1rem;accent-color:#15544d}
+#desk-review .request {white-space:pre-wrap}
+#desk-patch {overflow:auto;white-space:pre;tab-size:4;max-height:26rem}
 .platform ul.checks {list-style:none;padding:0}
 .checks li {display:grid;grid-template-columns:8rem 1fr auto;gap:.55rem;border-top:1px solid #e1eae5;padding:.65rem 0;font-size:.93rem}
 #proposal-detail .actions label {width:100%}

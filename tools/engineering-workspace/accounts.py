@@ -337,12 +337,12 @@ class Accounts:
         finally:
             self.login_lock.release()
 
-    def session(self, sid):
+    def session(self, sid, *, touch=True):
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            return self.session_in(db, sid)
+            return self.session_in(db, sid, touch=touch)
 
-    def session_in(self, db, sid):
+    def session_in(self, db, sid, *, touch=True):
         """Revalidate a session inside the transaction that uses its authority."""
         if not isinstance(sid, str) or not SESSION_TOKEN.fullmatch(sid):
             return None
@@ -363,7 +363,7 @@ class Accounts:
             db.execute("DELETE FROM session WHERE digest=?", (sha(sid),))
             self.audit(db, "session_expired_or_revoked", row["id"])
             return None
-        if at-row["touched"] >= 30:
+        if touch and at-row["touched"] >= 30:
             db.execute("UPDATE session SET touched=? WHERE digest=?", (at, sha(sid)))
         return {k: row[k] for k in ("id", "username", "role", "csrf")}
 

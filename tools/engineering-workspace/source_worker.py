@@ -13,6 +13,7 @@ import uuid
 
 from engine_bridge import Workspace, UUID, binding_args, public_trace, now
 import source_agent
+import source_exchange as exchange_io
 from source_flow import check, encoded, materialize, sha
 
 
@@ -24,9 +25,12 @@ def save(path, contents):
 
 
 def run(exchange, home):
+    exchange_io.validate(exchange)
+    check({p.name for p in exchange.iterdir()} == {"candidate.json", "reviewers.json"})
+    exchange_io.read_bytes(exchange / "candidate.json", 400000)
     bundle = source_agent.read_candidate(exchange / "candidate.json")
     brief = bundle["brief"]
-    keys = json.loads((exchange / "reviewers.json").read_bytes())
+    keys = exchange_io.read_json(exchange / "reviewers.json", 4096)
     check(set(keys) == {"owner", "technical"} and len(set(keys.values())) == 2
           and all(re.fullmatch("[0-9a-f]{64}", value) for value in keys.values()), "Two distinct review keys required.")
     ws = Workspace(source_agent.ROOT, home, enable_engine=True)
@@ -37,6 +41,7 @@ def run(exchange, home):
     spec = json.loads((dest / "scenario.json").read_bytes())
     spec["proposal"].update(technicalKey=keys["technical"], ownerKey=keys["owner"])
     save(dest / "scenario.json", encoded(spec))
+    check(not os.path.lexists(exchange/"cancel.json"))
     result = ws.cli(key, ["submit", "--scenario", str(dest)])
     run_id = result.get("run")
     check(isinstance(run_id, str) and UUID.fullmatch(run_id) and result.get("demoMode") is True,
@@ -46,6 +51,7 @@ def run(exchange, home):
                          "briefSha256": plan["briefSha256"]}}
     ws.save(record)
     print("Submitted", run_id, flush=True)
+    check(not os.path.lexists(exchange/"cancel.json"))
     ws.cli(key, ["run", "--run", run_id], timeout=1250)
     receipt = {"schema": 1, "brief": brief, "plan": plan, "request": brief["request"], "scope": brief["summary"],
                "answers": [[d["question"], d["answer"]] for d in brief["decisions"]],
@@ -55,6 +61,10 @@ def run(exchange, home):
                "limitations": ["The isolated Git target has no connection to the hosted shortener.",
                                "Demo keys prove possession for this run. They do not identify production reviewers.",
                                "Operator-reported inference metadata is separate from the worker's verification evidence."]}
+
+    if bundle.get("rehearsal") is True:
+        receipt["method"] = "Recorded model output rechecked by a fresh isolated worker. No inference in this run."
+        receipt["limitations"].append("The original model calls predate this rehearsal. Review decisions are new.")
 
     def checkpoint(expected):
         raw = ws.trace(key)
@@ -88,11 +98,11 @@ def run(exchange, home):
 
     def wait(path):
         while not path.is_file():
-            if time.monotonic() >= deadline:
-                raise TimeoutError("Reviewer action missing. No implicit authorization.")
+            exchange_io.available(exchange, deadline)
             time.sleep(1)
-        check(not path.is_symlink() and path.stat().st_size <= 4096)
-        return json.loads(path.read_bytes())
+        value = exchange_io.read_json(path, 4096)
+        exchange_io.available(exchange, deadline)
+        return value
 
     def decision(role, name, action, signature, seen):
         return ws.cli(key, ["approve", "--run", run_id, "--role", role, "--as", name, "--decision", action,
@@ -109,6 +119,7 @@ def run(exchange, home):
         stale = decision(role, name, action, signature, dict(binding, evidenceSha256="0"*64))
         check(ws.engine_outcome(stale) is False, "Stale evidence accepted.")
         receipt["refusals"].append(role + " stale evidence")
+        exchange_io.available(exchange, deadline)
         check(ws.engine_outcome(decision(role, name, action, signature, binding)) is True, "Decision refused.")
         if action == "reject":
             checkpoint("REJECTED")
@@ -116,6 +127,7 @@ def run(exchange, home):
         check(checkpoint(state) == binding, "Review inputs changed.")
 
     check(wait(exchange / "promote.json") == {"run": run_id, "evidenceSha256": binding["evidenceSha256"]})
+    exchange_io.available(exchange, deadline)
     ws.cli(key, ["promote", "--run", run_id, *binding_args(binding)], timeout=1250)
     check(checkpoint("PROMOTED") == binding)
     print("PASS verified isolated promotion", flush=True)
@@ -126,5 +138,18 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exchange", type=Path)
     parser.add_argument("home", type=Path)
+    parser.add_argument("--await-candidate", action="store_true", help="Wait for a single private operator handoff")
     arguments = parser.parse_args()
-    run(arguments.exchange, arguments.home)
+    exchange = arguments.exchange
+    exchange_io.validate(exchange, empty=arguments.await_candidate)
+    if arguments.await_candidate:
+        deadline = time.monotonic() + 1800
+        while not (exchange / "candidate.json").is_file():
+            exchange_io.available(exchange, deadline)
+            time.sleep(1)
+        exchange_io.available(exchange, deadline)
+    try:
+        run(exchange, arguments.home)
+    except Exception:
+        save(exchange / "failed.json", encoded({"failed": True}))
+        raise

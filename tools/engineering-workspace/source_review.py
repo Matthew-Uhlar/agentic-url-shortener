@@ -46,7 +46,7 @@ def verify_inputs(record):
     require(brief["criteria"] == record["criteria"] and brief["model"] == record["model"])
 
 
-def verify_decisions(record, patch, expected_roles):
+def verify_decisions(record, patch, expected_roles, *, rejected=False):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
     t = record["trace"]
     verify_inputs(record)
@@ -55,18 +55,24 @@ def verify_decisions(record, patch, expected_roles):
     require([a["role"] for a in t["approvals"]] == expected_roles)
     for row in t["approvals"]:
         role = row["role"].lower()
+        decision = "reject" if rejected and row["role"] == expected_roles[-1] else "approve"
         require(row["approver"] == ("codex" if role == "technical" else "owner"))
-        require(re.fullmatch(r"signed-demo-v1:[A-Za-z0-9+/]{86}==", row["provenance"]) and row["decision"] == "APPROVE")
+        require(re.fullmatch(r"signed-demo-v1:[A-Za-z0-9+/]{86}==", row["provenance"]) and row["decision"] == decision.upper())
         require(all(row[key] == t["binding"][field] for key, field in [
             ("plan_revision", "planRevision"), ("requirement_sha256", "requirementSha256"),
             ("patch_sha256", "patchSha256"), ("candidate_sha256", "candidateSha256"),
             ("evidence_sha256", "evidenceSha256"), ("candidate_commit", "candidateCommit")]))
         proof = base64.b64decode(row["provenance"].split(":")[1], validate=True)
-        Ed25519PublicKey.from_public_bytes(bytes.fromhex(keys[role])).verify(proof, message(record, role, "approve"))
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(keys[role])).verify(proof, message(record, role, decision))
 
 
 def verify(record, patch):
     t = record["trace"]
+    if t["state"] == "REJECTED":
+        require(not t["promotion"] and len(t["approvals"]) in (1, 2))
+        roles = ["TECHNICAL", "OWNER"][:len(t["approvals"])]
+        verify_decisions(record, patch, roles, rejected=True)
+        return
     require(t["state"] in ("AWAITING_OWNER_APPROVAL", "PROMOTED"))
     pending = t["state"] == "AWAITING_OWNER_APPROVAL"
     verify_decisions(record, patch, ["TECHNICAL"] if pending else ["TECHNICAL", "OWNER"])
@@ -111,6 +117,8 @@ def main():
         verify(record, patch)
         if record["trace"]["state"] == "PROMOTED":
             print("Both review signatures, patch, tested candidate and isolated promotion match.")
+        elif record["trace"]["state"] == "REJECTED":
+            print("Signed rejection and tested patch match. No promotion.")
         else:
             print("Technical signature and tested patch match. Owner review pending. No promotion.")
         return

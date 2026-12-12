@@ -630,7 +630,10 @@
       if(result.restored!==true||result.proposals!==proposals||result.runs!==runs||result.baseline!==baseline){
         throw Error("Restore could not be confirmed.");
       }
-      if(!invalidated&&sessionUnchanged())location.replace("/workspace");
+      if(!invalidated&&sessionUnchanged()){
+        try{sessionStorage.setItem("workspace.restored",pageSession.id);}catch{}
+        location.replace("/workspace");
+      }
     }catch(error){
       message("restore-status",error.message+" Refresh to check your Workshop before trying again.",true);
     }finally{
@@ -1163,17 +1166,406 @@
     message("proposal-status",different?"Select "+needed+" to approve this saved draft, or submit a new requirement.":
       approve.disabled?"Submit the new draft or clear it to approve the displayed request.":"");
   }
+  // source_review.py hashes sorted, compact UTF-8 JSON followed by a single LF.
+  // Only the confirmed brief and task plan use this encoding. Patch bytes are exact.
+  const deskBytes = value => new TextEncoder().encode(value);
+  const deskHex = bytes => Array.from(new Uint8Array(bytes), n=>n.toString(16).padStart(2,"0")).join("");
+  async function deskHash(value){
+    return deskHex(await crypto.subtle.digest("SHA-256",deskBytes(value)));
+  }
+  function deskJSON(value){
+    if(Array.isArray(value))return "["+value.map(deskJSON).join(",")+"]";
+    if(value && typeof value==="object"){
+      return "{"+Object.keys(value).sort().map(k=>JSON.stringify(k)+":"+deskJSON(value[k])).join(",")+"}";
+    }
+    return JSON.stringify(value);
+  }
+  function requireDesk(valid){
+    if(!valid)throw Error("This evidence does not match the confirmed request, tested patch or review signatures.");
+  }
+  function deskMessage(trace,role,decision){
+    const b=trace.binding;
+    const digests=[b.briefSha256,b.planSha256,b.requirementSha256,b.patchSha256,b.candidateSha256,b.evidenceSha256];
+    requireDesk(trace.demoMode===true && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(trace.run) &&
+      ["source-change","labeled-links","protected-links"].includes(trace.scenario) &&
+      Number.isSafeInteger(trace.planRevision) && trace.planRevision===b.planRevision &&
+      digests.every(x=>typeof x==="string" && /^[a-f0-9]{64}$/.test(x)) && /^[a-f0-9]{40}$/.test(b.candidateCommit));
+    return deskBytes(["shortener-isolated-review-v1",trace.run,trace.scenario,role.toUpperCase(),
+      role==="technical"?"codex":"owner",decision.toUpperCase(),trace.planRevision,...digests,b.candidateCommit,""].join("\n"));
+  }
+  async function verifyDesk(d,pin){
+    const r=d.record,t=r.trace,b=t.binding,brief=r.brief,plan=r.plan;
+    const rejected=d.state==="rejected";
+    const signed=d.state==="approved"||d.state==="promoted"||(rejected&&t.approvals.length===2);
+    const states={"owner-review":"AWAITING_OWNER_APPROVAL",approved:"APPROVED",promoted:"PROMOTED",rejected:"REJECTED"};
+    requireDesk(t.state===states[d.state] && t.scenario===pin.profile && pin.request===r.request &&
+      r.reviewKeys.owner===pin.ownerKey && r.reviewKeys.technical===pin.technicalKey && pin.ownerKey!==pin.technicalKey &&
+      pin.digest===d.digest && pin.digest===b.briefSha256 && plan.briefSha256===pin.digest &&
+      deskJSON(brief)===deskJSON(d.brief) && deskJSON(plan)===deskJSON(d.plan) &&
+      brief.mode==="operator" && !brief.questions.length &&
+      brief.request===r.request && brief.summary===r.scope && brief.model===r.model &&
+      deskJSON(r.criteria)===deskJSON(brief.criteria) &&
+      deskJSON(r.answers)===deskJSON(brief.decisions.map(x=>[x.question,x.answer])) &&
+      plan.responseSha256===r.responseSha256 && r.calls.at(-1).phase==="generate" &&
+      r.calls.at(-1).responseSha256===r.responseSha256);
+    requireDesk(typeof d.patch==="string" && d.patch.length &&
+      await deskHash(d.patch)===b.patchSha256 &&
+      await deskHash(deskJSON(brief)+"\n")===b.briefSha256 &&
+      await deskHash(deskJSON(plan)+"\n")===b.planSha256 &&
+      await deskHash(brief.contract)===b.requirementSha256);
+    const tasks=new Map(t.tasks.map(x=>[x.key,x]));
+    const tests=tasks.get("test")?.details;
+    requireDesk(tasks.size===t.tasks.length &&
+      ["requirements","plan","integrate","test","release","promote","smoke"].every(k=>tasks.has(k)) &&
+      tests?.verdict==="verified" && tests.caseCount>0 && tests.caseCount===r.checks.total &&
+      r.checks.total===r.checks.passed && t.tasks.every(x=>x.status===(
+        d.state!=="promoted" && ["promote","smoke"].includes(x.key)?"PENDING":"SUCCEEDED")));
+    if(d.state==="promoted")requireDesk(t.promotion?.candidate_commit===b.candidateCommit &&
+      !t.promotion.rolled_back_at && tasks.get("smoke").details?.smokeSha256);
+    else requireDesk(!Object.keys(t.promotion||{}).length);
+    const roles=signed?["technical","owner"]:["technical"];
+    requireDesk(t.approvals.length===roles.length);
+    for(const [index,role] of roles.entries()){
+      const row=t.approvals[index];
+      const decision=rejected && index===roles.length-1?"reject":"approve";
+      requireDesk(row.role===role.toUpperCase() && row.approver===(role==="technical"?"codex":"owner") &&
+        row.decision===decision.toUpperCase() && /^signed-demo-v1:[A-Za-z0-9+/]{86}==$/.test(row.provenance) &&
+        row.plan_revision===b.planRevision && row.requirement_sha256===b.requirementSha256 &&
+        row.patch_sha256===b.patchSha256 && row.candidate_sha256===b.candidateSha256 &&
+        row.evidence_sha256===b.evidenceSha256 && row.candidate_commit===b.candidateCommit);
+      const raw=Uint8Array.from(r.reviewKeys[role].match(/../g),pair=>parseInt(pair,16));
+      const key=await crypto.subtle.importKey("raw",raw,"Ed25519",false,["verify"]);
+      const proof=Uint8Array.from(atob(row.provenance.split(":")[1]),c=>c.charCodeAt(0));
+      requireDesk(await crypto.subtle.verify("Ed25519",key,proof,deskMessage(t,role,decision)));
+    }
+    if(signed)requireDesk(pin.approval===t.approvals[1].provenance && pin.evidence===b.evidenceSha256);
+  }
+
+  function setupDesk(){
+    const panel=$("desk-review"),box=$("desk-detail"),field=$("proposal-text");
+    const sample="Let creators attach a short label to a link.";
+    const terminal=["promoted","stopped","failed","rejected","needs-contract"];
+    const stages=["Clarify","Confirm","Build & test","Technical review","Owner review","Promote"];
+    const labels={
+      offline:[-1,"No operator connected. You can still explore the recorded runs below."],
+      occupied:[-1,"The operator is handling another request. This page will check again."],
+      ready:[-1,"Operator connected. Review how this run works before sending anything."],
+      interpreting:[0,"The operator is interpreting the requirement. Implementation has not started."],
+      clarifying:[0,"Answer the open questions before code is generated."],
+      "awaiting-confirmation":[1,"Check the scope and acceptance criteria before continuing."],
+      generating:[2,"The confirmed brief is with the operator. Preparing the implementation plan."],
+      verifying:[2,"The isolated worker is building and testing the candidate."],
+      "technical-review":[3,"Waiting for the technical reviewer to inspect and sign the tested patch."],
+      "owner-review":[4,"Your decision is required. Inspect the exact patch and checks."],
+      deciding:[4,"The worker is checking your signed decision."],
+      approved:[5,"Both decisions received. Promotion requires a separate action."],
+      promoting:[5,"Applying the tested revision to a disposable Git target and running the smoke test."],
+      promoted:[6,"Isolated promotion complete. The live shortener is unchanged."],
+      rejected:[-1,"Review declined. This change will not be promoted."],
+      stopped:[-1,"Further handoffs stopped. Work already dispatched can finish."],
+      failed:[-1,"The connected run failed. Inspect the latest result with the operator."],
+      "needs-contract":[-1,"Paused. The selected acceptance checks do not cover this request. Ask the operator for a matching contract."]
+    };
+    let shown=null,pin=null,timer=null,serial=0,busy=false;
+    const live=()=>!invalidated && !panel.hidden && sessionUnchanged() && account?.role==="admin";
+    const problem=reason=>message("desk-error",reason,true);
+    function control(id,text,click,primary=false){
+      const b=button(text,click);
+      b.id="desk-"+id;
+      if(primary)b.className="primary";
+      return b;
+    }
+    function actions(...buttons){
+      const row=el("div",undefined,"actions");
+      row.append(...buttons);return row;
+    }
+    function watch(){
+      clearTimeout(timer);
+      if(live() && !terminal.includes(shown?.state))timer=setTimeout(refresh,3000);
+    }
+    async function refresh(){
+      if(!live()||busy)return;
+      if(document.hidden){watch();return;}
+      const ticket=++serial;
+      try{
+        const d=await api("/api/desk",{action:"status"});
+        if(ticket===serial && live()){
+          if($("desk-error").textContent.startsWith("Cannot refresh the connection."))problem("");
+          render(d);
+        }
+      }catch(e){
+        if(ticket===serial && live())problem("Cannot refresh the connection. "+e.message);
+      }finally{if(ticket===serial)watch();}
+    }
+    async function send(d,action,prepare=()=>({})){
+      if(!live() || busy || d!==shown)return;
+      const ticket=++serial;
+      clearTimeout(timer);
+      busy=true;box.inert=true;box.setAttribute("aria-busy","true");problem("");
+      try{
+        const extra=await prepare();
+        if(ticket!==serial || !live())return;
+        const data=await api("/api/desk",{id:d.id,revision:d.revision,action,...extra});
+        if(ticket===serial && live()){
+          render(data);
+          if(panel.getBoundingClientRect().top<0)panel.scrollIntoView({block:"start"});
+        }
+      }catch(e){
+        if(ticket===serial && live())problem(e.message+" Check the current state before trying again.");
+      }finally{
+        busy=false;box.inert=false;box.removeAttribute("aria-busy");watch();
+      }
+    }
+    function ready(d){
+      const recorded=d.method==="recorded";
+      const profile=el("select");profile.id="desk-profile";
+      profile.append(new Option("General change · compatibility checks","source-change"),
+        new Option("Public labels · compatibility and label checks","labeled-links"));
+      const pick=el("label","Acceptance checks");pick.append(profile);
+      const preview=el("p",field.value.trim()||"Enter a requirement in the field above.","request");
+      const example=control("example","Use the link label example",()=>{
+        field.value=sample;profile.value="labeled-links";
+        field.dispatchEvent(new Event("input",{bubbles:true}));
+      });
+      const start=control("start",recorded?"Start recorded rehearsal":"Send requirement to operator",()=>{
+        const request=field.value.trim();
+        if(!request || request.length>2000){
+          problem("Enter a request of up to 2,000 characters in the requirement field.");field.focus();return;
+        }
+        if(recorded && request!==sample){problem("Select the link label example for this rehearsal.");return;}
+        const choice=profile.value;
+        send(d,"start",async()=>{
+          if(!window.isSecureContext||!window.crypto?.subtle)throw Error("This workflow requires a secure browser context.");
+          if(!/^[a-f0-9]{64}$/.test(d.technicalKey))throw Error("Missing technical review key.");
+          let pair;
+          try{pair=await crypto.subtle.generateKey("Ed25519",false,["sign","verify"]);}
+          catch{throw Error("Use a browser with Ed25519 signing support.");}
+          const ownerKey=deskHex(await crypto.subtle.exportKey("raw",pair.publicKey));
+          pin={id:d.id,request,ownerKey,technicalKey:d.technicalKey,method:d.method,profile:/\b(?:passwords?|passphrases?|passcodes?)\b/i.test(request)?"protected-links":choice,
+            key:pair.privateKey,answers:[]};
+          return {request,profile:choice,ownerKey,technicalKey:d.technicalKey};
+        });
+      },true);
+      if(recorded){profile.value="labeled-links";profile.disabled=true;}
+      box.append(el("h3",recorded?"Recorded proposal · fresh verification":
+        d.method==="synthetic"?"Synthetic test · no model call":"Fresh generation with Codex"),
+        el("p",recorded?"Use the exact label example. Answers and code come from a saved run. The worker repeats the checks and both reviews. No model call is made.":
+          d.method==="synthetic"?"This connection supplies test responses. No live inference is performed.":
+          "With separate operator consent, Codex receives your request and answers, then the confirmed brief and sample project. Each call uses the operator’s signed-in allowance. Enter synthetic data only."),
+        el("p","Keep this tab open and signed in. Your private signing key stays in this tab and is lost on reload or exit. Each connection handles one run. Only a separate worker runs generated code. Promotion is isolated."),
+        el("h3","Requirement from the form above"),preview,actions(example,control("edit","Edit requirement",()=>field.focus())),
+        pick,el("p","Password protection uses dedicated checks. General checks cover compatibility. Other behavior needs independent acceptance tests.","muted"),
+        actions(start));
+      field.oninput=()=>{preview.textContent=field.value.trim()||"Enter a requirement in the field above.";};
+    }
+    function questions(d){
+      const form=el("form");
+      const inputs=d.brief.questions.map((q,index)=>{
+        const label=el("label",q.question);
+        const input=el(q.choices?.length?"select":"textarea");
+        input.id="desk-question-"+index;
+        if(q.choices?.length){
+          input.append(new Option("Choose an answer",""));
+          for(const option of q.choices)input.append(new Option(option,option));
+        }else{input.rows=2;input.maxLength=400;}
+        input.required=true;label.append(input);form.append(label);return input;
+      });
+      if(d.method==="recorded" && d.suggested?.length===inputs.length){
+        form.append(control("fill","Fill recorded answers",()=>{
+          inputs.forEach((input,i)=>{input.value=d.suggested[i];});
+          inputs[0]?.focus();
+        }));
+      }
+      const next=el("button","Submit answers");
+      next.type="submit";next.id="desk-answer";form.append(actions(next));
+      form.onsubmit=event=>{
+        event.preventDefault();
+        const answers=inputs.map(x=>x.value.trim());
+        if(answers.some(x=>!x)){problem("Complete every answer.");return;}
+        send(d,"answer",()=>{
+          pin.answers=[...d.brief.decisions,...answers.map((answer,i)=>({question:d.brief.questions[i].question,answer}))];
+          return {answers};
+        });
+      };
+      box.append(form);
+    }
+    function showBrief(d,mine){
+      const b=d.brief;
+      if(!b)return;
+      if(b.summary)box.append(el("h3","Interpreted scope"),el("p",b.summary));
+      if(b.decisions?.length)facts(box,b.decisions.map(a=>[a.question,a.answer]));
+      if(d.state==="clarifying" && mine)questions(d);
+      if(b.questions?.length)return;
+      list(box,"Acceptance criteria",b.criteria);
+      if(b.contract)box.append(expandable("Independent checks",el("pre",b.contract)));
+      if(d.state==="awaiting-confirmation" && mine){
+        box.append(el("p",d.method==="recorded"?"Confirm to verify the saved proposal on the isolated worker.":
+          "Confirm to generate the change and submit it to the isolated worker for independent checks."),
+          actions(control("confirm",d.method==="recorded"?"Confirm and verify recorded code":"Confirm and generate",()=>{
+            send(d,"confirm",async()=>{
+              requireDesk(b.request===pin.request && b.mode==="operator" &&
+                deskJSON(b.decisions)===deskJSON(pin.answers) && !b.questions.length &&
+                await deskHash(deskJSON(b)+"\n")===d.digest);
+              pin.digest=d.digest;
+              return {digest:d.digest};
+            });
+          },true)));
+      }
+    }
+    function saveFile(name,type,text){
+      const url=URL.createObjectURL(new Blob([text],{type}));
+      const a=el("a");a.href=url;a.download=name;a.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }
+    function showWork(d){
+      if(d.plan){
+        const tasks=el("ol");
+        for(const task of d.plan.tasks){
+          const row=el("li");
+          row.append(el("strong",task.title),el("p",task.id+" · "+
+            (task.dependsOn.length?"after "+task.dependsOn.join(", "):"can start independently")),
+            expandable("Files",el("pre",task.targetPaths.join("\n"))));
+          tasks.append(row);
+        }
+        box.append(el("h3","Implementation plan"),tasks);
+        list(box,"Impact",d.plan.impact);
+      }
+      if(!d.record)return;
+      const r=d.record,t=r.trace,b=t.binding;
+      box.append(el("h3","Worker results"));
+      facts(box,[["Checks",r.checks.passed+" of "+r.checks.total+" passed"],
+        ["Tested commit",b.candidateCommit],["Evidence SHA-256",b.evidenceSha256]]);
+      const detail=el("div");
+      facts(detail,t.tasks.map(x=>[x.key,x.status]));
+      if(r.refusals?.length)list(detail,"Refused attempts",r.refusals);
+      if(t.approvals.length)facts(detail,t.approvals.map(x=>[x.role,x.decision]));
+      detail.append(el("pre",safeText(b)));
+      box.append(expandable("Tasks, reviews and revision details",detail));
+      const patch=el("pre",d.patch);patch.id="desk-patch";patch.tabIndex=0;
+      const diff=expandable("Exact tested patch",patch);
+      diff.open=d.state==="owner-review";
+      box.append(diff,actions(
+        control("evidence","Download evidence",()=>saveFile("record.json","application/json",safeText(r)+"\n")),
+        control("download","Download patch",()=>saveFile("candidate.patch","text/plain",d.patch))),
+        el("p","Downloads include your request, answers and code. Check them before sharing.","muted"));
+    }
+    async function review(d,parent){
+      const status=el("p","Checking the patch and signed evidence…");parent.append(status);
+      try{
+        await verifyDesk(d,pin);
+        if(!live()||shown!==d)return;
+        status.className="success";
+        if(d.state==="rejected"){
+          status.textContent="Signed rejection verified. Nothing was promoted.";
+          pin.key=null;
+          return;
+        }
+        if(d.state==="promoted"){
+          status.textContent="Both signatures, the tested revision and the isolated smoke result match.";
+          pin.key=null;
+          return;
+        }
+        if(d.state==="approved"){
+          status.textContent="Both review signatures match the tested revision.";
+          parent.append(el("p","Only the disposable Git target will change. The worker will run a smoke test after promotion."),
+            actions(control("promote","Promote isolated change",()=>{
+              if(confirm("Promote this exact revision to the disposable target and run the smoke test?")){
+                send(d,"promote",async()=>{
+                  await verifyDesk(d,pin);
+                  return {evidence:pin.evidence};
+                });
+              }
+            },true)));
+          return;
+        }
+        status.textContent="The technical signature, confirmed scope, plan and tested patch match.";
+        const label=el("label",undefined,"intent"),check=el("input");
+        check.type="checkbox";check.id="desk-review-check";
+        label.append(check,el("span","I reviewed the exact patch and test results for this revision."));
+        function decide(decision){
+          if(!check.checked)return;
+          send(d,"decide",async()=>{
+            await verifyDesk(d,pin);
+            requireDesk(check.checked && shown===d && live() && pin.key && $("desk-patch").textContent===d.patch);
+            const trace=d.record.trace;
+            const bytes=await crypto.subtle.sign("Ed25519",pin.key,deskMessage(trace,"owner",decision));
+            const signature=btoa(String.fromCharCode(...new Uint8Array(bytes)));
+            pin.approval="signed-demo-v1:"+signature;
+            pin.evidence=trace.binding.evidenceSha256;
+            return {decision,signature,evidence:pin.evidence};
+          });
+        }
+        const approve=control("approve","Sign owner approval",()=>decide("approve"),true);
+        const reject=control("reject","Sign rejection",()=>decide("reject"));
+        approve.disabled=reject.disabled=true;
+        check.onchange=()=>{approve.disabled=reject.disabled=!check.checked;};
+        parent.append(el("p","Approve to allow a separate promotion step, or reject to end the run. Your tab signs only this revision."),
+          label,actions(approve,reject));
+      }catch{
+        status.className="error";
+        status.textContent="Evidence verification failed. No decision or promotion can be sent from this tab.";
+      }
+    }
+    function render(d){
+      if(shown && shown.id===d.id && shown.state===d.state && shown.revision===d.revision)return;
+      const [step,description]=labels[d.state];
+      shown=d;box.replaceChildren();problem("");field.oninput=null;
+      const steps=$("desk-steps");steps.hidden=step<0;
+      steps.replaceChildren(...stages.map((text,i)=>{
+        const node=el("li",(i+1)+" · "+text);
+        if(i<step)node.className="complete";
+        if(i===step)node.setAttribute("aria-current","step");
+        return node;
+      }));
+      const active=d.request && d.state!=="ready";
+      const method=d.method==="recorded"?"Recorded rehearsal":d.method==="operator"?"Operator session":"Synthetic test";
+      message("desk-status",(active?method+" · ":"")+description,d.state==="failed");
+      if(d.state==="ready"){ready(d);return;}
+      if(!active)return;
+      if(!terminal.includes(d.state) && d.state!=="promoting"){
+        box.append(actions(control("stop","Stop workflow",()=>{
+          if(confirm("Stop further handoffs? An already dispatched model call, build or check can finish."))send(d,"stop");
+        })));
+      }
+      const mine=pin && pin.id===d.id && pin.ownerKey===d.ownerKey && pin.technicalKey===d.technicalKey &&
+        pin.method===d.method && pin.request===d.request && pin.profile===d.profile;
+      if(!mine)box.append(el("p","This tab does not hold the matching signing key. Continue in the original tab. If it closed, stop this run and ask the operator for a new connection.","error"));
+      box.append(el("h3","Original request"),el("p",d.request,"request"));
+      showBrief(d,mine);showWork(d);
+      if(mine && ["owner-review","approved","promoted","rejected"].includes(d.state)){
+        const gate=el("div",undefined,"note");box.append(gate);void review(d,gate);
+      }
+      if(terminal.includes(d.state) && pin)pin.key=null;
+    }
+    window.addEventListener("beforeunload",event=>{
+      if(live() && pin?.key && shown?.id===pin.id && !terminal.includes(shown.state)){
+        event.preventDefault();event.returnValue=true;
+      }
+    });
+    $("desk-open").hidden=false;
+    $("desk-open").onclick=()=>{
+      panel.hidden=false;panel.focus();
+      if(!busy)void refresh();
+    };
+    window.addEventListener("pagehide",()=>{
+      clearTimeout(timer);serial++;pin=null;shown=null;panel.hidden=true;box.replaceChildren();
+    });
+  }
+
   let sourceCaps=null, sourceBusy=false;
   async function setupSource(){
     try{
       sourceCaps=await api("/api/source",{action:"capabilities"});
       if(invalidated)return;
       $("source-entry").hidden=false;
+      if(sourceCaps.desk===true)setupDesk();
       $("source-help").textContent=(sourceCaps.modelAvailable?
         "Code changes use a local model. It receives the request, answers and sample project. ":
         "Code changes start with guided questions. Local AI is offline. ")+
         "The password example uses recorded code. "+(sourceCaps.engineAvailable?
         "The worker verifies confirmed changes in isolation.":"You can inspect the plan here. The execution worker is offline.");
+      if(sourceCaps.desk===true)$("source-help").textContent=
+        "Plan locally or open the connected workflow to check operator availability. The password example uses recorded code.";
     }catch{message("proposal-status","Source planning is unavailable in this session.",true);}
   }
   function startSource(sample){
@@ -1432,6 +1824,11 @@
     }
     if(protectedPage)document.querySelector("main").hidden=false;
     if($("intake")){
+      try{
+        if(sessionStorage.getItem("workspace.restored")===pageSession.id)
+          message("restore-status","Launch state restored. Your previous proposals and runs were archived.");
+        sessionStorage.removeItem("workspace.restored");
+      }catch{}
       loadProposals();
       if(account?.role==="admin")void setupSource();
       const data=await api("/api/examples"),s=$("examples");for(const example of data.examples){const option=el("option",example.profile);option.value=example.requirement;s.append(option);}s.addEventListener("change",()=>{$("requirement").value=s.value;$("context").value="auto";$("clarity").value="auto";$("mode").value="replay";});await history();

@@ -218,8 +218,11 @@ class Platform(ThreadingHTTPServer):
     allow_reuse_address = True
     request_queue_size = 16
 
-    def __init__(self, root, home, port=0, enable_engine=False, clock=time.time, *, provider=None,
+    def __init__(self, root, home, port=0, enable_engine=False, clock=time.time, *, source_desk=False, provider=None,
                  provider_socket=False, provider_link=None, reviewer_ai=False, key_broker_uid=None):
+        if source_desk and enable_engine:
+            raise Denied("Use a remote source desk or a local engine separately.")
+        self.desk = self.desk_listener = None
         self.root = root.resolve(strict=True)
         home = home.expanduser().absolute()
         if home.resolve().is_relative_to(self.root):
@@ -293,7 +296,14 @@ class Platform(ThreadingHTTPServer):
             self.origin = "http://" + self.authority
         try:
             self.product = Product(self.root, self.authority)
+            if source_desk:
+                from source_desk import Desk, Listener
+                self.desk = Desk(self.accounts, lambda: not self.hosted or self.lifecycle.permit(setup=False))
+                self.desk_listener = Listener(self.home, self.desk)
         except Exception:
+            if hasattr(self, "product"):
+                self.product.close()
+            self.application_lock.close()
             self.server_close()
             raise
 
@@ -501,6 +511,8 @@ class Platform(ThreadingHTTPServer):
 
     def close(self):
         self.server_close()
+        if self.desk_listener:
+            self.desk_listener.close()
         self.product.close()
         self.application_lock.close()
 
@@ -693,8 +705,8 @@ class Handler(BaseHTTPRequestHandler):
         sid = authorization.removeprefix("Bearer ")
         return sid if SESSION_TOKEN.fullmatch(sid) else None
 
-    def authenticate(self, method, admin=False):
-        user = self.server.accounts.session(self.sid())
+    def authenticate(self, method, admin=False, *, touch=True):
+        user = self.server.accounts.session(self.sid(), touch=touch)
         if not user:
             reject(401, "Authentication required.")
         if admin and user["role"] != "admin":
@@ -1025,6 +1037,22 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 self.server.engine_slot.release()
             return self.js(200, result)
+        if path == "/api/desk":
+            self.method(method, ("POST",))
+            user = self.authenticate(method, admin=True, touch=False)
+            if not self.server.desk:
+                reject(404, "Source desk is disabled.")
+            self.server.limit("desk-" + user["id"], 50)
+            data = self.payload(24000)
+            if data.get("action") != "status":
+                self.authenticate(method, admin=True)
+            try:
+                result = self.server.desk.browser(self.sid(), user["id"], data)
+            except source_flow.SourceError as exc:
+                reject(409, str(exc))
+            if data["action"] != "status":
+                self.server.accounts.event("desk_" + data["action"], user["id"], result["id"])
+            return self.js(200, result)
         if path == "/api/source":
             self.method(method, ("POST",))
             user = self.authenticate(method, admin=True)
@@ -1043,6 +1071,8 @@ class Handler(BaseHTTPRequestHandler):
                                                 session_marker(self.sid()))
                 except source_flow.SourceError as exc:
                     reject(422, str(exc))
+                if data.get("action") == "capabilities" and self.server.desk:
+                    result["desk"] = True
                 if data.get("action") not in ("read", "capabilities"):
                     self.server.accounts.event("source_" + data["action"], user["id"], result["id"])
                 return self.js(200, result)
@@ -1128,6 +1158,8 @@ def main():
     parser.add_argument("--home", type=Path, default=Path.home()/".agentic-workspace")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--enable-engine", action="store_true")
+    parser.add_argument("--source-desk", action="store_true",
+                        help="Allow one private operator connection for isolated source review.")
     parser.add_argument("--single-account", action="store_true",
                         help="Initialize one password-only reviewer administrator.")
     parser.add_argument("--proxy-socket", type=Path)
@@ -1143,6 +1175,8 @@ def main():
     os.umask(0o077)
     if args.home.resolve().is_relative_to(ROOT):
         parser.error("Use a private directory outside the source checkout.")
+    if args.source_desk and (args.command != "serve" or args.enable_engine):
+        parser.error("Use the source desk on a gateway without a local engine.")
     if args.key_broker_uid is not None and not args.reviewer_anthropic:
         parser.error("Enable reviewer Anthropic for the dedicated key broker.")
     if args.reviewer_anthropic and (args.command != "serve" or
@@ -1163,12 +1197,13 @@ def main():
         if not args.proxy_uid or not args.lifecycle or args.enable_engine:
             parser.error("Require dedicated proxy UID and lifecycle path. Keep the replay worker private.")
         server = HostedPlatform(ROOT, args.home, args.proxy_socket, args.proxy_uid, args.lifecycle,
+                                source_desk=args.source_desk,
                                 provider_socket=args.provider_socket, provider_link=args.provider_link,
                                 reviewer_ai=args.reviewer_anthropic, key_broker_uid=args.key_broker_uid)
     else:
         if args.proxy_uid is not None or args.provider_socket or args.provider_link or args.lifecycle:
             parser.error("Proxy settings require a private socket.")
-        server=Platform(ROOT,args.home,args.port,args.enable_engine,
+        server=Platform(ROOT,args.home,args.port,args.enable_engine,source_desk=args.source_desk,
                         reviewer_ai=args.reviewer_anthropic, key_broker_uid=args.key_broker_uid)
     try:
         if server.accounts.count()==0:

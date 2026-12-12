@@ -22,6 +22,19 @@ python3 -B tools/engineering-workspace/source_review.py verify \
 
 To [try a new request in the terminal](docs/SOURCE-WORKFLOW.md#ask-a-requester-directly-from-a-terminal), use an authenticated Codex CLI. Each turn sends the request or project context to the model and uses the signed-in account’s allowance.
 
+## Compare the two completed runs
+
+| Evidence | Generation | Owner decision |
+| --- | --- | --- |
+| [Original label change](docs/evidence/publication/source-proof.json) | A signed-in model generated a fresh implementation after clarification. | The owner authorized the disposable promotion in chat. The operator used both demo keys on one machine. |
+| [Connected browser rehearsal](docs/evidence/publication/desk-proof.json) | The browser used the saved answers and proposal. A separate worker retested the [same patch](docs/evidence/publication/source-proof.patch). | An automated browser exercised the owner controls with a temporary key. Both review decisions were synthetic. No new human approval or model call occurred. |
+
+To verify the second run, substitute `docs/evidence/publication/desk-proof.json` for the record path in the command above. Keep the same patch path.
+
+With the [optional operator connection](docs/SOURCE-DESK.md), an administrator can answer questions in the browser, confirm the brief, inspect the independently tested patch and sign the owner decision. Promotion is a separate step. The gateway accepts no generated code for execution.
+
+This mode is off by default. It requires an operator and a separately provisioned trusted Linux worker. A rehearsal uses the [saved label proposal](scenarios/labeled-links/example/response.json) and repeats the checks and reviews. Fresh generation requires operator consent and uses the operator’s Codex allowance.
+
 ## Follow a source change
 
 Start the [local Workshop](#local-workshop). In **Engineering Access**, choose **See source verification** to see the label change and two earlier runs, or **Try password protection** to answer the open questions yourself. Confirm the interpreted request to inspect six dependent tasks. Choose **Explore two revisions** to see how a scope change invalidated a prior approval.

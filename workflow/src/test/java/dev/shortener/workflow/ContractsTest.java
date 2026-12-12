@@ -99,7 +99,10 @@ class ContractsTest {
             Files.writeString(file, path);
             trusted.put(path, Digests.sha256(file));
         }
-        String nonempty = Git.must(REPO, "rev-parse", "HEAD^{tree}");
+        // Source archives have no checkout history. Use the fixtures above as the negative control.
+        Git.must(tmp, "init", "-q");
+        Git.must(tmp, "add", "--", "runner");
+        String nonempty = Git.must(tmp, "write-tree");
         assertTrue(!Git.EMPTY_TREE.equals(nonempty));
         for (String plan : List.of(Git.EMPTY_TREE, nonempty)) {
             var expected = new Contracts.Expect(s, Contracts.RUNNER, null, "", plan, "", tmp);

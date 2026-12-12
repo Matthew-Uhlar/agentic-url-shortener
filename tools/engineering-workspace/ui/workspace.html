@@ -70,6 +70,7 @@
         <div class="presets">
           <button type="button" id="source-start">Plan a code change</button>
           <button type="button" id="source-example">Try password protection</button>
+          <button type="button" id="desk-open" aria-controls="desk-review" hidden>Open connected workflow</button>
         </div>
       </div>
       <div class="actions">
@@ -85,6 +86,13 @@
     <div id="proposal-detail"></div>
   </section>
 </div>
+<section class="panel" id="desk-review" aria-labelledby="desk-heading" tabindex="-1" hidden>
+  <h2 id="desk-heading">Connected workflow</h2>
+  <p id="desk-status" role="status">Checking the operator connection…</p>
+  <ol id="desk-steps" aria-label="Workflow progress" hidden></ol>
+  <p id="desk-error" class="error" role="alert"></p>
+  <div id="desk-detail"></div>
+</section>
 <section class="panel" id="source-review" aria-labelledby="source-heading" tabindex="-1" hidden>
   <h2 id="source-heading">Clarify a code change</h2>
   <p role="status" id="source-status"></p>
