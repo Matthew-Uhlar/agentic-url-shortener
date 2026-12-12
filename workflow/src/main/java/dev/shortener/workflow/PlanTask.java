@@ -39,6 +39,14 @@ class PlanTask implements TaskHandler {
             byte[] planBytes = Files.readAllBytes(planFile);
             JsonNode plan = Contracts.readEvidence(planBytes);
             output.put("planSha256", Digests.sha256(planBytes));
+            if (ctx.scenario().generated()) {
+                if (!ctx.scenario().sourceDigest("planSha256").equals(output.get("planSha256"))
+                        || !ctx.scenario().sourceDigest("briefSha256").equals(plan.path("briefSha256").asText())) {
+                    return new TaskOutcome.Failed("Source plan does not match the confirmed brief");
+                }
+                output.put("source", ctx.scenario().sourceDigest("origin"));
+                output.put("briefSha256", plan.path("briefSha256").asText());
+            }
             for (String key : List.of("provenance", "replanNote")) {
                 if (plan.path(key).isTextual()) {
                     output.put(key, ReplayProposalTask.printable(plan.path(key).textValue(), 1000));
@@ -55,6 +63,7 @@ class PlanTask implements TaskHandler {
                 }
                 String id = String.valueOf(e.get("id"));
                 if (id.matches(TaskGraph.PLAN_ID)) {
+                    if (ctx.scenario().generated()) e.put("expectedSha256", t.path("sha256").asText());
                     e.put("fixture", source.resolve("tasks").resolve(id + ".json").toString());
                 }
                 entries.add(e);
@@ -72,6 +81,9 @@ class PlanTask implements TaskHandler {
                 return new TaskOutcome.Failed("plan task " + e.get("id") + " has no proposal fixture");
             }
             e.put("fixtureSha256", Digests.sha256(fixture));
+            if (ctx.scenario().generated() && !e.get("fixtureSha256").equals(e.get("expectedSha256"))) {
+                return new TaskOutcome.Failed("Generated task changed after intake");
+            }
         }
         return new TaskOutcome.Success(output);
     }

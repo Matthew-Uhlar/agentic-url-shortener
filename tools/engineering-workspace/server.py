@@ -26,6 +26,7 @@ from urllib.parse import parse_qsl, quote
 import features
 from governance import require, reviewer_request
 import reviewer_ai
+import source_flow
 
 from accounts import Accounts, Denied, SESSION_TOKEN
 from engine_bridge import Workspace, Refused, public_trace
@@ -473,7 +474,7 @@ class Platform(ThreadingHTTPServer):
                 reject(401, "Sign in again.")
             actor = current["id"]
             archived = self.archived(db, actor)
-            runs = [r["id"] for r in ws.list(archived)]
+            runs = [r["id"] for r in ws.list(archived, session_marker(sid))]
             proposals = journal.active_personal_in(db, actor)
             # Bind the confirmation to the exact proposal evidence and replay
             # journals, including a decision made in another tab on the same revision.
@@ -979,6 +980,21 @@ class Handler(BaseHTTPRequestHandler):
             self.method(method, ("GET",))
             self.authenticate(method)
             return self.js(200, {"examples": [{"profile":k,"requirement":v[0],"context":v[1],"clarity":v[2]} for k,v in PROFILES.items()]})
+        if path == "/api/evidence/source":
+            self.method(method, ("GET",))
+            self.authenticate(method)
+            def published(name, expected):
+                p = self.server.root / "docs/evidence/publication" / name
+                if p.is_symlink() or not p.is_file() or p.stat().st_size > 96000:
+                    reject(404, "No recorded source workflows.")
+                raw = p.read_bytes().replace(b"\r\n", b"\n")
+                if hashlib.sha256(raw).hexdigest() != expected:
+                    reject(409, "The recorded source evidence has changed.")
+                return json.loads(raw)
+
+            previous = published("source-workflow.json", "a64a3cb29d3b41e92a71f395a1c9d9d33854e6f1237b30ae7e0eb903dbd86598")
+            current = published("source-proof.json", "8d866da631a60fddb962d0545d15dd46e96514d2f1c5295f4a9a3f8e2a9f88e9")
+            return self.js(200, [current, *previous])
         if path == "/api/evidence/replan":
             self.method(method, ("GET",))
             self.authenticate(method)
@@ -1009,6 +1025,29 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 self.server.engine_slot.release()
             return self.js(200, result)
+        if path == "/api/source":
+            self.method(method, ("POST",))
+            user = self.authenticate(method, admin=True)
+            self.server.limit("source-" + user["id"], 30)
+            data = self.payload()
+            ws = self.server.workspace(user)
+            if not self.server.engine_slot.acquire(blocking=False):
+                reject(409, "A worker operation is active. Retry after it finishes.")
+            try:
+                if data.get("action") not in ("read", "capabilities") and self.server.any_active():
+                    reject(409, "Wait until the worker reaches a gate.")
+                with self.server.accounts.db() as db:
+                    archived = self.server.archived(db, user["id"])
+                try:
+                    result = source_flow.handle(ws, data, archived, lambda: self.authenticate(method, admin=True),
+                                                session_marker(self.sid()))
+                except source_flow.SourceError as exc:
+                    reject(422, str(exc))
+                if data.get("action") not in ("read", "capabilities"):
+                    self.server.accounts.event("source_" + data["action"], user["id"], result["id"])
+                return self.js(200, result)
+            finally:
+                self.server.engine_slot.release()
         if path == "/api/workspace":
             user = self.authenticate(method)
             self.method(method, ("GET","POST"))
@@ -1017,7 +1056,7 @@ class Handler(BaseHTTPRequestHandler):
             if method == "GET":
                 with self.server.accounts.db() as db:
                     archived = self.server.archived(db, user["id"])
-                visible = ws.list(archived)
+                visible = ws.list(archived, session_marker(self.sid()))
                 return self.js(200, {"submissions":visible,"engineAvailable":ws.enabled})
             data = self.payload()
             with self.server.engine_slot:
@@ -1039,7 +1078,9 @@ class Handler(BaseHTTPRequestHandler):
             ws = self.server.workspace(user)
             self.server.check_submission(user["id"], key)
             try:
-                ws.load(key)
+                record = ws.load(key)
+                if "sourceSession" in record and record["sourceSession"] != session_marker(self.sid()):
+                    raise Refused("Unknown submission.")
             except Refused:
                 self.server.accounts.event("run_access_denied",user["id"])
                 reject(404,"Unknown submission.")
@@ -1064,6 +1105,8 @@ class Handler(BaseHTTPRequestHandler):
                     if data["command"]!="stop" and self.server.any_active():
                         reject(409,"An isolated worker command is active.")
                     self.server.check_submission(user["id"], key)
+                    if ws.load(key)["intake"]["mode"] == "source":
+                        self.authenticate(method, admin=True)
                     result = ws.action(key,data["command"],data["values"])
                 try:
                     self.server.accounts.event("workspace_action",user["id"],key)

@@ -1,0 +1,806 @@
+diff --git a/shortener/src/main/java/dev/shortener/app/web/LinkController.java b/shortener/src/main/java/dev/shortener/app/web/LinkController.java
+--- a/shortener/src/main/java/dev/shortener/app/web/LinkController.java
++++ b/shortener/src/main/java/dev/shortener/app/web/LinkController.java
+@@ -35,7 +35,17 @@
+     @PostMapping
+     public ResponseEntity<LinkResponse> create(HttpServletRequest request) throws IOException {
+         JsonNode body = bodyReader.readObject(request);
+-        Link link = links.create(stringField(body, "url"));
++        String url = stringField(body, "url");
++        JsonNode label = body.get("label");
++        Link link;
++        if (label == null) {
++            link = links.create(url);
++        } else {
++            if (!label.isString()) {
++                throw new MalformedRequestException("label must be a JSON string");
++            }
++            link = links.create(url, label.stringValue());
++        }
+         return ResponseEntity.created(URI.create("/api/links/" + link.code()))
+                 .body(LinkResponse.of(link, shortUrls));
+     }
+diff --git a/shortener/src/main/java/dev/shortener/app/web/LinkResponse.java b/shortener/src/main/java/dev/shortener/app/web/LinkResponse.java
+--- a/shortener/src/main/java/dev/shortener/app/web/LinkResponse.java
++++ b/shortener/src/main/java/dev/shortener/app/web/LinkResponse.java
+@@ -1,12 +1,19 @@
+ package dev.shortener.app.web;
++
++import com.fasterxml.jackson.annotation.JsonInclude;
+ 
+ import dev.shortener.app.link.Link;
+ 
+ /** JSON representation of a link, shared by create and get. */
+-public record LinkResponse(String code, String shortUrl, String url, String createdAt) {
++public record LinkResponse(String code, String shortUrl, String url, String createdAt,
++        @JsonInclude(JsonInclude.Include.NON_NULL) String label) {
++
++    public LinkResponse(String code, String shortUrl, String url, String createdAt) {
++        this(code, shortUrl, url, createdAt, null);
++    }
+ 
+     static LinkResponse of(Link link, ShortUrlBuilder shortUrls) {
+         return new LinkResponse(link.code(), shortUrls.forCode(link.code()), link.url(),
+-                link.createdAt().toString());
++                link.createdAt().toString(), link.label());
+     }
+ }
+diff --git a/shortener/src/main/java/dev/shortener/app/web/ProblemResponses.java b/shortener/src/main/java/dev/shortener/app/web/ProblemResponses.java
+--- a/shortener/src/main/java/dev/shortener/app/web/ProblemResponses.java
++++ b/shortener/src/main/java/dev/shortener/app/web/ProblemResponses.java
+@@ -12,6 +12,7 @@
+ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+ 
+ import dev.shortener.app.link.CodeSpaceExhaustedException;
++import dev.shortener.app.link.InvalidLabelException;
+ import dev.shortener.app.link.InvalidUrlException;
+ import dev.shortener.app.link.LinkNotFoundException;
+ 
+@@ -29,6 +30,11 @@
+     @ExceptionHandler(InvalidUrlException.class)
+     ResponseEntity<ProblemDetail> invalidUrl(InvalidUrlException e) {
+         return problem(HttpStatus.BAD_REQUEST, "invalid_url", e.getMessage());
++    }
++
++    @ExceptionHandler(InvalidLabelException.class)
++    ResponseEntity<ProblemDetail> invalidLabel(InvalidLabelException e) {
++        return problem(HttpStatus.BAD_REQUEST, "malformed_request", e.getMessage());
+     }
+ 
+     @ExceptionHandler(MalformedRequestException.class)
+diff --git a/docs/shortener/README.md b/docs/shortener/README.md
+--- a/docs/shortener/README.md
++++ b/docs/shortener/README.md
+@@ -1,16 +1,18 @@
+ # Shortener
+ 
+-A small URL shortener: `POST` a long URL, get back a 7-character code, and `GET /{code}`
+-redirects to the original URL. Java 21, Spring Boot 4.1.3 (Spring MVC), PostgreSQL 16, Flyway
++A small URL shortener. `POST` a long URL to receive a 7-character code. `GET /{code}`
++redirects to the original URL. Creators can also supply a short public label.
++
++The service uses Java 21, Spring Boot 4.1.3 (Spring MVC), PostgreSQL 16, Flyway
+ and plain JDBC (`JdbcClient`).
+ 
+-The HTTP contract (paths, status codes, error codes, body shapes) is specified in
+-[API-CONTRACT.md](API-CONTRACT.md). This document covers building, running and the design.
++[API-CONTRACT.md](API-CONTRACT.md) describes the stage 1 HTTP contract. The optional
++label extension is documented below. Requests that omit labels retain the stage 1 behavior.
+ 
+ ## Build and test
+ 
+ ```bash
+-# Unit tests only; database-backed tests are reported as skipped.
++# Unit tests only. Database-backed tests are reported as skipped.
+ mvn -B -f shortener/pom.xml verify
+ 
+ # Everything, against a throwaway local PostgreSQL cluster.
+@@ -22,13 +24,20 @@
+ neither URL is set they are skipped before Spring starts, so a machine without PostgreSQL
+ still gets a clean unit-test run.
+ 
++Label unit tests cover Unicode boundaries, whitespace, controls, validation before storage
++and collision retries. Database-backed tests cover API responses, duplicate labels, rejected
++requests, redirects, V1 upgrades and persistence across Spring application context recreation.
++The migration test creates an isolated schema inside a rolled-back transaction and requires
++permission to create schemas in the test database.
++
+ ## Run
+ 
+ ```bash
+ mvn -B -f shortener/pom.xml package -DskipTests
+-SHORTENER_DB_URL=jdbc:postgresql://localhost:5432/shortener \
+-SHORTENER_DB_USER=shortener SHORTENER_DB_PASSWORD=secret \
+-SHORTENER_BASE_URL=https://sho.rt \
++export SHORTENER_DB_URL=jdbc:postgresql://localhost:5432/shortener
++export SHORTENER_DB_USER=shortener
++export SHORTENER_BASE_URL=https://sho.rt
++# Supply SHORTENER_DB_PASSWORD through your environment when required.
+ java -jar shortener/target/shortener-0.1.0-SNAPSHOT.jar
+ ```
+ 
+@@ -55,55 +64,121 @@
+ 
+ | Method, path | Purpose |
+ |---|---|
+-| `POST /api/links` | create a link; `201` with `Location: /api/links/{code}` |
+-| `GET /api/links/{code}` | read a link |
++| `POST /api/links` | create a link with an optional public label, returning `201` with `Location: /api/links/{code}` |
++| `GET /api/links/{code}` | read link metadata, including the label when supplied |
+ | `GET /{code}` | `302` redirect with `Cache-Control: no-store` |
+ | `GET /actuator/health` | liveness including a database check (`503` when the DB is down) |
+ 
+ Every error is `application/problem+json` (RFC 9457) with `status`, `title`, `detail` and a
+-machine-readable `code`: `invalid_url`, `malformed_request`, `request_too_large` (`413`),
+-`not_found`, `code_space_exhausted` (`503`), `service_unavailable` (`503`, storage down).
++machine-readable `code`. Existing codes include `invalid_url`, `malformed_request`,
++`request_too_large` (`413`), `not_found`, `code_space_exhausted` (`503`) and
++`service_unavailable` (`503`, storage down).
++
++## Optional public labels
++
++Anyone who can create a link can include `label` in the creation request. Anyone with the
++code can read the label through the metadata endpoint. Avoid putting confidential information
++in labels. Labels cannot be edited or removed after creation.
++
++```bash
++curl -s -X POST localhost:8080/api/links -H 'Content-Type: application/json' \
++     -d '{"url":"https://example.com/summer","label":"  Summer sale 🚀  "}'
++```
++
++An example `201 Created` response follows. The `Location` header points to
++`/api/links/bX7mQ2p` for this example code.
++
++```json
++{
++  "code": "bX7mQ2p",
++  "shortUrl": "https://sho.rt/bX7mQ2p",
++  "url": "https://example.com/summer",
++  "createdAt": "2026-01-02T03:04:05.123456Z",
++  "label": "Summer sale 🚀"
++}
++```
++
++```bash
++curl -s localhost:8080/api/links/bX7mQ2p
++curl -si localhost:8080/bX7mQ2p
++```
++
++The metadata request returns the same link representation. The redirect returns `302`,
++`Location: https://example.com/summer`, `Cache-Control: no-store` and an empty body.
++The label never appears in redirect headers or the body and never changes the destination.
++
++### Validation
++
++- Omit `label` to create an unlabeled link. Both creation and metadata responses omit the
++  field entirely for unlabeled links, including links created before the upgrade.
++- A supplied label must be a JSON string. Explicit `null`, numbers, booleans, arrays and
++  objects are invalid.
++- ISO control characters anywhere in the original string are invalid, including leading
++  or trailing tabs and newlines.
++- Java `String.strip()` removes leading and trailing whitespace. Interior whitespace is
++  preserved. The result must contain 1 through 40 Unicode code points inclusive.
++- Supplementary characters such as 🚀 count as one code point each. Combining characters
++  count separately. Empty and blank labels are invalid.
++- Multiple links may share a label. Each creation still allocates its own code.
++
++Invalid labels return `400 Bad Request` with an `application/problem+json` body and save
++nothing. For example, `{"url":"https://example.com","label":null}` produces a problem
++with `status` 400, `code` `malformed_request` and a detail explaining the string requirement.
++The existing 16 KiB request limit still applies before JSON parsing.
++
++## Database migration
++
++Flyway applies `V2__link_labels.sql` automatically after `V1__links.sql`. V1 remains unchanged.
++V2 adds a nullable `TEXT` column named `label` to `links` and a check constraint limiting
++non-null values to 1 through 40 PostgreSQL characters. Use a UTF-8 database for full Unicode
++support. The application checks controls and applies Java whitespace rules before insertion.
++
++Existing rows keep their IDs, codes, destinations and timestamps. Their labels are SQL `NULL`,
++so no backfill is required. The new column has no uniqueness constraint. Labels are stored in
++the same row as the link and survive restarts when the application uses the same database.
++
++To verify an upgrade, record a V1 link's metadata and redirect destination, start the upgraded
++application against that database and check both again. Create a labeled link, restart with
++the same database and retrieve its metadata using the returned code. The stripped label should
++remain present, while the original V1 response should still omit `label`.
+ 
+ ## Code layout
+ 
+ | Package | Responsibility |
+ |---|---|
+-| `dev.shortener.app.code` | code format and the `SecureRandom` generator; plain Java, no Spring |
+-| `dev.shortener.app.link` | domain: validation, creation with collision retry, lookup, JDBC repository |
+-| `dev.shortener.app.web` | HTTP: controllers, bounded JSON body reading, problem responses |
++| `dev.shortener.app.code` | code format and the `SecureRandom` generator, plain Java without Spring |
++| `dev.shortener.app.link` | URL and label validation, creation with collision retry, lookup, JDBC repository |
++| `dev.shortener.app.web` | controllers, bounded JSON body reading, response serialization and problem responses |
+ 
+ ## Design decisions and trade-offs
+ 
+-**Random codes, not sequential ids.** Codes are 7 characters drawn uniformly from
+-`[0-9A-Za-z]` with `SecureRandom` (62^7, about 3.5 * 10^12 codes). Sequential or hashed-id
+-codes would avoid collisions entirely, but they leak volume and creation order and let anyone
+-enumerate every link by counting. Random codes are unguessable; the cost is a possible
+-collision, which the database's unique constraint detects. The service retries with a fresh
+-code up to 5 times (6 attempts in total) and then answers `503 code_space_exhausted`. At a
+-million links the chance of even one collision on an insert is about 3 * 10^-7, so the retry
+-path is effectively an alarm that the code space is filling, not a normal path.
++**Random codes.** Codes are 7 characters drawn uniformly from `[0-9A-Za-z]` with
++`SecureRandom` (62^7, about 3.5 * 10^12 codes). Sequential or hashed-id codes would avoid
++collisions entirely, but they leak volume and creation order and let anyone enumerate every
++link by counting. The database's unique constraint detects collisions. The service retries
++with a fresh code up to 5 times (6 attempts in total) and then answers `503 code_space_exhausted`.
++At a million links the chance of even one collision on an insert is about 3 * 10^-7.
+ 
+ **No deduplication.** Posting the same URL twice yields two codes. Deduplication would need a
+ lookup (and an index) on a 2 KB text column, would make one creator's link observable to
+ another, and would conflate links that later need separate analytics or expiry. Storage per
+ link is small, so the simpler model wins.
+ 
+-**Plain JDBC instead of JPA.** The data model is one table with two queries, so an ORM adds
+-startup cost, proxies and implicit behaviour without removing real work. `JdbcClient` keeps
+-every SQL statement visible, and Flyway owns the schema explicitly (including `CHECK`
+-constraints that back up the application's validation of code format and URL length).
++**Plain JDBC.** The data model is one table with two queries. `JdbcClient` keeps every SQL
++statement visible, and Flyway owns the schema explicitly, including `CHECK` constraints that
++back up the application's validation of code format, URL length and label length.
+ 
+-**Validation is syntactic only.** A destination must be an absolute `http`/`https` URL with a
+-host and at most 2048 characters. The service never fetches destinations, which keeps creation
+-fast and avoids turning the shortener into a request proxy.
++**Syntactic destination validation.** A destination must be an absolute `http`/`https` URL
++with a host and at most 2048 characters. The service never fetches destinations, which keeps
++creation fast and avoids turning the shortener into a request proxy.
+ 
+-**Bounded input.** Request bodies over 16 KiB are refused with `413` before parsing; the body
+-is read by the service itself so any non-JSON body, whatever its declared content type, gets a
+-single `400 malformed_request`.
++**Bounded input.** Request bodies over 16 KiB are refused with `413` before parsing. The
++service reads the body itself so any non-JSON body, whatever its declared content type,
++gets a single `400 malformed_request`.
+ 
+ **Cheap rejection of junk paths.** `GET /{code}` and `GET /api/links/{code}` reject anything
+ that is not exactly 7 alphanumerics with `404` before touching the database, and the reserved
+ first segments `api` and `actuator` never resolve as codes.
+ 
+-**Logging.** Only short codes are logged at `INFO`; destination URLs (whose query strings can
+-carry tokens or personal data) are never logged.
++**Logging.** Only short codes are logged at `INFO`. Destination URLs and public labels are
++excluded from creation logs.
+diff --git a/shortener/src/main/java/dev/shortener/app/link/InvalidLabelException.java b/shortener/src/main/java/dev/shortener/app/link/InvalidLabelException.java
+new file mode 100644
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/link/InvalidLabelException.java
+@@ -0,0 +1,9 @@
++package dev.shortener.app.link;
++
++/** A supplied public label failed validation. The message is safe to return to clients. */
++public class InvalidLabelException extends RuntimeException {
++
++    public InvalidLabelException(String message) {
++        super(message);
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/link/Link.java b/shortener/src/main/java/dev/shortener/app/link/Link.java
+--- a/shortener/src/main/java/dev/shortener/app/link/Link.java
++++ b/shortener/src/main/java/dev/shortener/app/link/Link.java
+@@ -2,6 +2,10 @@
+ 
+ import java.time.Instant;
+ 
+-/** A stored short link. {@code id} is internal; {@code code} is the public identifier. */
+-public record Link(long id, String code, String url, Instant createdAt) {
++/** A stored short link. The public label is null when it was omitted at creation. */
++public record Link(long id, String code, String url, Instant createdAt, String label) {
++
++    public Link(long id, String code, String url, Instant createdAt) {
++        this(id, code, url, createdAt, null);
++    }
+ }
+diff --git a/shortener/src/main/java/dev/shortener/app/link/LinkLabel.java b/shortener/src/main/java/dev/shortener/app/link/LinkLabel.java
+new file mode 100644
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/link/LinkLabel.java
+@@ -0,0 +1,29 @@
++package dev.shortener.app.link;
++
++/** Validation and normalization for a supplied public label. */
++public final class LinkLabel {
++
++    public static final int MAX_CODE_POINTS = 40;
++
++    private LinkLabel() {
++    }
++
++    /** Returns the stripped label after checking the original input for controls. */
++    public static String normalize(String value) {
++        if (value == null) {
++            throw new InvalidLabelException("label must be a string");
++        }
++        if (value.codePoints().anyMatch(Character::isISOControl)) {
++            throw new InvalidLabelException("label must not contain ISO control characters");
++        }
++        if (value.codePoints().anyMatch(cp -> cp >= Character.MIN_SURROGATE && cp <= Character.MAX_SURROGATE)) {
++            throw new InvalidLabelException("label must contain valid Unicode text");
++        }
++        String stripped = value.strip();
++        int length = stripped.codePointCount(0, stripped.length());
++        if (length < 1 || length > MAX_CODE_POINTS) {
++            throw new InvalidLabelException("label must contain 1 to 40 Unicode code points after stripping");
++        }
++        return stripped;
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/link/LinkRepository.java b/shortener/src/main/java/dev/shortener/app/link/LinkRepository.java
+--- a/shortener/src/main/java/dev/shortener/app/link/LinkRepository.java
++++ b/shortener/src/main/java/dev/shortener/app/link/LinkRepository.java
+@@ -2,6 +2,7 @@
+ 
+ import java.sql.ResultSet;
+ import java.sql.SQLException;
++import java.sql.Types;
+ import java.time.Instant;
+ import java.time.OffsetDateTime;
+ import java.time.ZoneOffset;
+@@ -21,23 +22,33 @@
+         this.jdbc = jdbc;
+     }
+ 
++    /** Inserts an unlabeled link. */
++    public Link insert(String code, String url, Instant createdAt) {
++        return insert(code, url, createdAt, null);
++    }
++
+     /**
+-     * Inserts a link.
++     * Inserts a link with its optional public label.
+      *
+      * @throws DuplicateKeyException if {@code code} is already taken
+      */
+-    public Link insert(String code, String url, Instant createdAt) {
+-        long id = jdbc.sql("INSERT INTO links (code, url, created_at) VALUES (:code, :url, :createdAt) RETURNING id")
++    public Link insert(String code, String url, Instant createdAt, String label) {
++        long id = jdbc.sql("""
++                        INSERT INTO links (code, url, created_at, label)
++                        VALUES (:code, :url, :createdAt, :label)
++                        RETURNING id
++                        """)
+                 .param("code", code)
+                 .param("url", url)
+                 .param("createdAt", OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC))
++                .param("label", label, Types.VARCHAR)
+                 .query(Long.class)
+                 .single();
+-        return new Link(id, code, url, createdAt);
++        return new Link(id, code, url, createdAt, label);
+     }
+ 
+     public Optional<Link> findByCode(String code) {
+-        return jdbc.sql("SELECT id, code, url, created_at FROM links WHERE code = :code")
++        return jdbc.sql("SELECT id, code, url, created_at, label FROM links WHERE code = :code")
+                 .param("code", code)
+                 .query(LinkRepository::mapRow)
+                 .optional();
+@@ -48,6 +59,7 @@
+                 rs.getLong("id"),
+                 rs.getString("code"),
+                 rs.getString("url"),
+-                rs.getObject("created_at", OffsetDateTime.class).toInstant());
++                rs.getObject("created_at", OffsetDateTime.class).toInstant(),
++                rs.getString("label"));
+     }
+ }
+diff --git a/shortener/src/main/java/dev/shortener/app/link/LinkService.java b/shortener/src/main/java/dev/shortener/app/link/LinkService.java
+--- a/shortener/src/main/java/dev/shortener/app/link/LinkService.java
++++ b/shortener/src/main/java/dev/shortener/app/link/LinkService.java
+@@ -34,22 +34,34 @@
+         this.clock = clock;
+     }
+ 
++    /** Stores a new unlabeled link under a fresh random code. */
++    public Link create(String url) {
++        urlValidator.validate(url);
++        return store(url, null);
++    }
++
+     /**
+-     * Stores a new link for {@code url} under a fresh random code. The same URL submitted twice
+-     * gets two codes (no deduplication).
++     * Stores a new link with a supplied public label. Validation precedes code allocation.
+      *
+      * @throws InvalidUrlException if the URL is not acceptable
++     * @throws InvalidLabelException if the supplied label is invalid
+      * @throws CodeSpaceExhaustedException if no free code was found within the retry budget
+      */
+-    public Link create(String url) {
++    public Link create(String url, String label) {
+         urlValidator.validate(url);
++        return store(url, LinkLabel.normalize(label));
++    }
++
++    private Link store(String url, String label) {
+         // PostgreSQL stores microseconds; truncate so the returned value equals the stored one.
+         Instant createdAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+         int attempts = MAX_RETRIES + 1;
+         for (int attempt = 1; attempt <= attempts; attempt++) {
+             String code = codeGenerator.next();
+             try {
+-                Link link = repository.insert(code, url, createdAt);
++                Link link = label == null
++                        ? repository.insert(code, url, createdAt)
++                        : repository.insert(code, url, createdAt, label);
+                 log.info("Created link code={}", code);
+                 return link;
+             } catch (DuplicateKeyException collision) {
+diff --git a/shortener/src/main/resources/db/migration/V2__link_labels.sql b/shortener/src/main/resources/db/migration/V2__link_labels.sql
+new file mode 100644
+--- /dev/null
++++ b/shortener/src/main/resources/db/migration/V2__link_labels.sql
+@@ -0,0 +1,4 @@
++-- Existing links remain unlabeled. Labels need no uniqueness constraint or index.
++ALTER TABLE links
++    ADD COLUMN label TEXT,
++    ADD CONSTRAINT links_label_length CHECK (label IS NULL OR char_length(label) BETWEEN 1 AND 40);
+diff --git a/shortener/src/test/java/dev/shortener/app/link/LinkLabelTest.java b/shortener/src/test/java/dev/shortener/app/link/LinkLabelTest.java
+new file mode 100644
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/link/LinkLabelTest.java
+@@ -0,0 +1,90 @@
++package dev.shortener.app.link;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.ArgumentMatchers.eq;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.verifyNoInteractions;
++import static org.mockito.Mockito.when;
++
++import java.time.Clock;
++import java.time.Instant;
++import java.time.ZoneOffset;
++
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.NullAndEmptySource;
++import org.junit.jupiter.params.provider.ValueSource;
++import org.springframework.dao.DuplicateKeyException;
++
++import dev.shortener.app.code.CodeGenerator;
++
++class LinkLabelTest {
++
++    private static final String URL = "https://example.com/label";
++    private final LinkRepository repository = mock(LinkRepository.class);
++    private final CodeGenerator generator = mock(CodeGenerator.class);
++    private final LinkService service = new LinkService(repository, generator,
++            new DestinationUrlValidator(), Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
++
++    @Test
++    void stripsJavaWhitespaceAndPreservesInteriorText() {
++        assertThat(LinkLabel.normalize("\u2003  Summer  sale \u3000")).isEqualTo("Summer  sale");
++        assertThat(LinkLabel.normalize("\u00a0A\u00a0")).isEqualTo("\u00a0A\u00a0");
++        assertThat(LinkLabel.normalize(" e\u0301 ")).isEqualTo("e\u0301");
++    }
++
++    @Test
++    void countsSupplementaryCharactersAsSingleCodePointsAfterStripping() {
++        String symbol = "🚀";
++        assertThat(LinkLabel.normalize(" " + symbol + " ")).isEqualTo(symbol);
++        String maximum = symbol.repeat(40);
++        assertThat(LinkLabel.normalize("\u2003" + maximum + "\u2003")).isEqualTo(maximum);
++        assertThatThrownBy(() -> LinkLabel.normalize(maximum + symbol))
++                .isInstanceOf(InvalidLabelException.class);
++        assertThatThrownBy(() -> LinkLabel.normalize("e\u0301".repeat(21)))
++                .isInstanceOf(InvalidLabelException.class);
++    }
++
++    @ParameterizedTest
++    @NullAndEmptySource
++    @ValueSource(strings = {" ", "\u2003\u3000", "\tlabel", "label\n", "a\rb", "a\u007fb",
++            "a\u0085b", "a\u009fb", "\u001clabel", "\uD800", "\uDC00"})
++    void invalidLabelsNeverAllocateCodesOrWriteLinks(String label) {
++        assertThatThrownBy(() -> service.create(URL, label)).isInstanceOf(InvalidLabelException.class);
++        verifyNoInteractions(generator, repository);
++    }
++
++    @Test
++    void rejectsEveryIsoControlEvenAtTheEdges() {
++        for (int cp = 0; cp <= 0x9f; cp++) {
++            if (Character.isISOControl(cp)) {
++                String control = Character.toString(cp);
++                assertThatThrownBy(() -> LinkLabel.normalize(control + "A"))
++                        .isInstanceOf(InvalidLabelException.class);
++                assertThatThrownBy(() -> LinkLabel.normalize("A" + control))
++                        .isInstanceOf(InvalidLabelException.class);
++                assertThatThrownBy(() -> LinkLabel.normalize("A" + control + "B"))
++                        .isInstanceOf(InvalidLabelException.class);
++            }
++        }
++    }
++
++    @Test
++    void oversizedLabelIsRejectedBeforeStorage() {
++        assertThatThrownBy(() -> service.create(URL, "a".repeat(41)))
++                .isInstanceOf(InvalidLabelException.class);
++        verifyNoInteractions(generator, repository);
++    }
++
++    @Test
++    void collisionRetryKeepsTheNormalizedLabel() {
++        when(generator.next()).thenReturn("aaaaaaa", "bbbbbbb");
++        when(repository.insert(eq("aaaaaaa"), eq(URL), any(Instant.class), eq("Sale")))
++                .thenThrow(new DuplicateKeyException("duplicate code"));
++        Link stored = new Link(2, "bbbbbbb", URL, Instant.EPOCH, "Sale");
++        when(repository.insert("bbbbbbb", URL, Instant.EPOCH, "Sale")).thenReturn(stored);
++        assertThat(service.create(URL, "  Sale  ")).isEqualTo(stored);
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/web/LinkLabelIntegrationTest.java b/shortener/src/test/java/dev/shortener/app/web/LinkLabelIntegrationTest.java
+new file mode 100644
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/web/LinkLabelIntegrationTest.java
+@@ -0,0 +1,128 @@
++package dev.shortener.app.web;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import java.util.Map;
++import java.util.UUID;
++import java.util.stream.Stream;
++
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.MethodSource;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.http.MediaType;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.test.web.servlet.MockMvc;
++
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++
++@IntegrationTest
++class LinkLabelIntegrationTest {
++
++    private static final String URL = "https://example.com/landing?q=one%20two&x=1#section";
++
++    @Autowired
++    MockMvc mvc;
++
++    @Autowired
++    JsonMapper json;
++
++    @Autowired
++    JdbcClient jdbc;
++
++    @Test
++    void creationAndMetadataReturnTheSameStrippedPublicLabel() throws Exception {
++        String label = "🚀".repeat(40);
++        JsonNode created = create(Map.of("url", URL, "label", "\u2003 " + label + "  "));
++        assertThat(created.get("label").stringValue()).isEqualTo(label);
++        assertThat(created.get("url").stringValue()).isEqualTo(URL);
++        String code = created.get("code").stringValue();
++        assertThat(metadata(code)).isEqualTo(created);
++        assertThat(jdbc.sql("SELECT label FROM links WHERE code = :code")
++                .param("code", code).query(String.class).single()).isEqualTo(label);
++    }
++
++    @Test
++    void duplicateOneCodePointLabelsAreAllowed() throws Exception {
++        JsonNode first = create(Map.of("url", URL, "label", " 🚀 "));
++        JsonNode second = create(Map.of("url", URL, "label", "🚀"));
++        assertThat(first.get("code").stringValue()).isNotEqualTo(second.get("code").stringValue());
++        assertThat(first.get("label").stringValue()).isEqualTo("🚀");
++        assertThat(second.get("label").stringValue()).isEqualTo("🚀");
++    }
++
++    @Test
++    void omittedLabelIsAbsentFromBothResponses() throws Exception {
++        JsonNode created = create(Map.of("url", URL, "note", "ignored"));
++        assertThat(created.has("label")).isFalse();
++        assertThat(created.size()).isEqualTo(4);
++        JsonNode fetched = metadata(created.get("code").stringValue());
++        assertThat(fetched.has("label")).isFalse();
++        assertThat(fetched).isEqualTo(created);
++    }
++
++    static Stream<String> invalidLabels() {
++        return Stream.of("null", "true", "false", "42", "1.5", "[]", "{}", "[\"text\"]",
++                "\"\"", "\"   \"", "\"\\u2003\\u3000\"", "\"\\tvalid\"", "\"valid\\n\"",
++                "\"a\\rb\"", "\"a\\u0000b\"", "\"a\\u007fb\"", "\"a\\u0085b\"",
++                "\"" + "x".repeat(41) + "\"", "\"" + "🚀".repeat(41) + "\"");
++    }
++
++    @ParameterizedTest
++    @MethodSource("invalidLabels")
++    void invalidLabelReturnsProblemWithoutSaving(String rawLabel) throws Exception {
++        String url = "https://example.com/rejected/" + UUID.randomUUID();
++        String body = "{\"url\":\"" + url + "\",\"label\":" + rawLabel + "}";
++        mvc.perform(post("/api/links").contentType(MediaType.APPLICATION_JSON).content(body))
++                .andExpect(status().isBadRequest())
++                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
++                .andExpect(jsonPath("$.status").value(400))
++                .andExpect(jsonPath("$.title").isNotEmpty())
++                .andExpect(jsonPath("$.detail").isNotEmpty())
++                .andExpect(jsonPath("$.code").value("malformed_request"));
++        assertThat(jdbc.sql("SELECT count(*) FROM links WHERE url = :url")
++                .param("url", url).query(Long.class).single()).isZero();
++    }
++
++    @Test
++    void redirectContainsOnlyTheOriginalDestinationAndNoLabel() throws Exception {
++        String label = "PublicCampaignMarker";
++        String code = create(Map.of("url", URL, "label", label)).get("code").stringValue();
++        var response = mvc.perform(get("/" + code))
++                .andExpect(status().isFound())
++                .andExpect(header().string("Location", URL))
++                .andExpect(header().string("Cache-Control", "no-store"))
++                .andExpect(content().string(""))
++                .andReturn().getResponse();
++        for (String name : response.getHeaderNames()) {
++            assertThat(name).doesNotContainIgnoringCase("label");
++            for (String value : response.getHeaders(name)) {
++                assertThat(value).doesNotContain(label);
++            }
++        }
++    }
++
++    private JsonNode create(Map<String, String> fields) throws Exception {
++        var response = mvc.perform(post("/api/links").contentType(MediaType.APPLICATION_JSON)
++                        .content(json.writeValueAsBytes(fields)))
++                .andExpect(status().isCreated())
++                .andReturn().getResponse();
++        JsonNode body = json.readTree(response.getContentAsByteArray());
++        assertThat(response.getHeader("Location")).isEqualTo("/api/links/" + body.get("code").stringValue());
++        return body;
++    }
++
++    private JsonNode metadata(String code) throws Exception {
++        var response = mvc.perform(get("/api/links/" + code))
++                .andExpect(status().isOk())
++                .andReturn().getResponse();
++        return json.readTree(response.getContentAsByteArray());
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/web/LinkLabelMigrationTest.java b/shortener/src/test/java/dev/shortener/app/web/LinkLabelMigrationTest.java
+new file mode 100644
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/web/LinkLabelMigrationTest.java
+@@ -0,0 +1,65 @@
++package dev.shortener.app.web;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import java.util.UUID;
++
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.core.io.ClassPathResource;
++import org.springframework.jdbc.core.ConnectionCallback;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.jdbc.datasource.init.ScriptUtils;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.transaction.annotation.Transactional;
++
++@IntegrationTest
++class LinkLabelMigrationTest {
++
++    @Autowired
++    JdbcTemplate jdbc;
++
++    @Autowired
++    MockMvc mvc;
++
++    @Test
++    @Transactional
++    void v2PreservesV1RowsAndMakesTheirLabelOptional() throws Exception {
++        // An isolated schema and transaction keep both migration scripts away from application data.
++        String schema = "label_test_" + UUID.randomUUID().toString().replace("-", "");
++        jdbc.execute("CREATE SCHEMA " + schema);
++        jdbc.execute("SET LOCAL search_path TO " + schema);
++        applyMigration("V1__links.sql");
++        String url = "https://example.com/legacy?x=1";
++        jdbc.update("INSERT INTO links (code, url) VALUES (?, ?)", "OldCd01", url);
++        var before = jdbc.queryForMap("SELECT id, code, url, created_at FROM links WHERE code = ?", "OldCd01");
++
++        applyMigration("V2__link_labels.sql");
++
++        assertThat(jdbc.queryForMap("SELECT id, code, url, created_at FROM links WHERE code = ?", "OldCd01"))
++                .isEqualTo(before);
++        assertThat(jdbc.queryForObject("SELECT label IS NULL FROM links WHERE code = ?", Boolean.class, "OldCd01"))
++                .isTrue();
++        mvc.perform(get("/api/links/OldCd01"))
++                .andExpect(status().isOk())
++                .andExpect(jsonPath("$.url").value(url))
++                .andExpect(jsonPath("$.label").doesNotHaveJsonPath());
++        mvc.perform(get("/OldCd01"))
++                .andExpect(status().isFound())
++                .andExpect(header().string("Location", url))
++                .andExpect(header().string("Cache-Control", "no-store"))
++                .andExpect(content().string(""));
++    }
++
++    private void applyMigration(String filename) {
++        jdbc.execute((ConnectionCallback<Void>) connection -> {
++            ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/migration/" + filename));
++            return null;
++        });
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/web/LinkLabelRestartTest.java b/shortener/src/test/java/dev/shortener/app/web/LinkLabelRestartTest.java
+new file mode 100644
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/web/LinkLabelRestartTest.java
+@@ -0,0 +1,59 @@
++package dev.shortener.app.web;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import java.util.Map;
++
++import org.junit.jupiter.api.MethodOrderer;
++import org.junit.jupiter.api.Order;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.api.TestInstance;
++import org.junit.jupiter.api.TestMethodOrder;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.http.MediaType;
++import org.springframework.test.annotation.DirtiesContext;
++import org.springframework.test.web.servlet.MockMvc;
++
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++
++@IntegrationTest
++@TestInstance(TestInstance.Lifecycle.PER_CLASS)
++@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
++class LinkLabelRestartTest {
++
++    @Autowired
++    MockMvc mvc;
++
++    @Autowired
++    JsonMapper json;
++
++    private JsonNode created;
++
++    @Test
++    @Order(1)
++    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
++    void createBeforeContextRestart() throws Exception {
++        var fields = Map.of("url", "https://example.com/restart", "label", "  Saved 🚀  ");
++        var response = mvc.perform(post("/api/links").contentType(MediaType.APPLICATION_JSON)
++                        .content(json.writeValueAsBytes(fields)))
++                .andExpect(status().isCreated())
++                .andReturn().getResponse();
++        created = json.readTree(response.getContentAsByteArray());
++        assertThat(created.get("label").stringValue()).isEqualTo("Saved 🚀");
++    }
++
++    @Test
++    @Order(2)
++    void readAfterContextRestart() throws Exception {
++        assertThat(created).isNotNull();
++        String code = created.get("code").stringValue();
++        var response = mvc.perform(get("/api/links/" + code))
++                .andExpect(status().isOk())
++                .andReturn().getResponse();
++        assertThat(json.readTree(response.getContentAsByteArray())).isEqualTo(created);
++    }
++}

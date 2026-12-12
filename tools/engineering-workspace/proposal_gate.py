@@ -8,7 +8,7 @@ from testing_budget import Blocked, amount
 
 MODELS = frozenset({"claude-haiku-5-5", "claude-sonnet-5-5"})
 
-FEATURE_PROMPT = (
+_ORIGINAL_FEATURE_PROMPT = (
     " Design a feature for an existing URL shortener (brownfield). Criteria include current "
     "settings, active rules and any author answers in order. Latest explicit answers take "
     "priority. Preserve unrelated behavior. Make reasonable assumptions and implement a "
@@ -46,6 +46,21 @@ FEATURE_PROMPT = (
     "result must change default behavior. No control characters or extra keys.")
 
 
+# Keep the old bytes only for verifying a stored receipt during local repair.
+FEATURE_PROMPT = (
+    " Interpret the request and any prior question/answer pairs before writing rules. "
+    "If different interpretations change who is affected, access, expiration, limits, "
+    "retained data, or observable behavior, return ambiguous, program null, no criteria "
+    "and up to four targeted questions. Ask the requester directly. Never choose a policy "
+    "for vague goals such as safer links. Never request a password, key or personal data. "
+    "A partial answer does not resolve other questions. Do not repeat answered questions. "
+    "If clear and supported, use well-defined with no questions, measurable criteria "
+    "and a complete program. Preserve unrelated behavior. Leave assumptions empty. "
+    "If unsupported, return unsupported, program null, proposedCriteria [], questions []. "
+    + _ORIGINAL_FEATURE_PROMPT[_ORIGINAL_FEATURE_PROMPT.index("Never silently substitute"):]
+)
+
+
 @dataclass(frozen=True)
 class Request:
     actor: UUID
@@ -64,7 +79,7 @@ class Request:
         # Only the feature request binds one identity to both roles.
         return (owner == self.actor) is self.feature
 
-    def body(self):
+    def body(self, *, historical=False):
         import re
         amount(self.revision, 1, 2**31 - 1)
         amount(self.max_tokens, 1, 2048)
@@ -97,8 +112,10 @@ class Request:
                               if self.feature else "requirementClarity (well-defined or ambiguous), ")
                            + "summary (nonblank string, "
                            "at most 800 characters), questions (array of at most "
-                           + ("1 nonblank string" if self.feature else "6 distinct nonblank strings")
-                           + ", at most 400 characters each), proposedCriteria (array of at most "
+                           + ("1 nonblank string" if historical and self.feature else "4 distinct nonblank strings" if self.feature else "6 distinct nonblank strings")
+                           + (", at most 230 characters each), " if self.feature and not historical
+                              else ", at most 400 characters each), ")
+                           + "proposedCriteria (array of at most "
                            "12 distinct nonblank strings, at most 400 characters each). "
                            "Use plain single-line text. "
                            + ("" if self.feature else "For ambiguous requirements, ask at least one "
@@ -118,7 +135,7 @@ class Request:
                 "If the scope is unclear, ask for the missing details. For ambiguous or unsupported "
                 "requests return null for both values. Propose measurable checks, never code.")
         if self.feature:
-            data["system"] += FEATURE_PROMPT
+            data["system"] += _ORIGINAL_FEATURE_PROMPT if historical else FEATURE_PROMPT
         body = json.dumps(data, ensure_ascii=False, sort_keys=True).encode()
         if len(body) > 8192:
             raise Blocked("request too large")

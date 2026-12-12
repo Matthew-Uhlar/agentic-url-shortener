@@ -226,7 +226,7 @@ public class WorkflowApplication {
             UUID id = run(o);
             ApprovalGate.Role role = ApprovalGate.Role.valueOf(need(o, "role").toUpperCase());
             ApprovalGate.Decision decision = ApprovalGate.Decision.valueOf(o.getOrDefault("decision", "approve").toUpperCase());
-            ApprovalGate.Result r = gate.decide(id, role, need(o, "as"), decision, binding(o));
+            ApprovalGate.Result r = gate.decide(id, role, need(o, "as"), decision, binding(o), o.get("signature"));
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("run", id.toString());
             out.put("accepted", r.accepted());
@@ -278,7 +278,7 @@ public class WorkflowApplication {
             // is false (it predates V2); its approvals say so (Codex re-review of c1f5ff2, blocker 6).
             List<Map<String, Object>> approvals = store.approvals(id);
             boolean legacyTyped = approvals.stream().anyMatch(a -> "typed-demo-v1".equals(a.get("provenance")));
-            out.put("approvalMode", r.demoMode() ? "demo (typed)" : legacyTyped ? "legacy typed (before the task graph)" : "normal");
+            out.put("approvalMode", r.demoMode() ? (SourceReview.required(r.spec()) ? "demo (signed)" : "demo (typed)") : legacyTyped ? "legacy typed (before the task graph)" : "normal");
             out.put("clarification", r.clarification());
             out.put("stopRequested", r.stopRequested());
             out.put("failureReason", r.failureReason());

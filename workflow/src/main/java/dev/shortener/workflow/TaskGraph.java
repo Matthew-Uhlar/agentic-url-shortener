@@ -98,8 +98,8 @@ public final class TaskGraph {
                 case "documentation" -> TaskRecord.Stage.DOCUMENTATION;
                 default -> TaskRecord.Stage.IMPLEMENTATION;
             };
-            out.add(new Def(key, stage, s.live() ? "live-proposal" : "replay-proposal",
-                    s.live() ? "replay-proposal" : null, deps, params));
+            out.add(new Def(key, stage, (s.generated() || s.live()) ? "live-proposal" : "replay-proposal",
+                    !s.generated() && s.live() ? "replay-proposal" : null, deps, params));
         }
         out.add(new Def("integrate", TaskRecord.Stage.IMPLEMENTATION, "integrate", null, impl, Map.of()));
         out.add(new Def("test", TaskRecord.Stage.TESTING, "verify", null, List.of("design", "baseline", "integrate"), Map.of()));

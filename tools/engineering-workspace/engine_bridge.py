@@ -1,4 +1,4 @@
-"""A narrow, replay-only controller for the existing PostgreSQL workflow CLI.
+"""A narrow demo controller for the existing PostgreSQL workflow CLI.
 
 The journal binds a browser submission to a CLI-created run. It is not a second
 orchestration engine. All task, decision, and release states come from the CLI.
@@ -260,12 +260,14 @@ class Workspace:
             self.control_generation += 1
         return {"accepted": accepted, "state": state, "journalRecorded": recorded}
 
-    def list(self, archived=frozenset()):
+    def list(self, archived=frozenset(), source_session=None):
         result = []
         with self.lock:
             for p in sorted(self.home.iterdir()):
                 if p.name not in archived and p.is_dir() and not p.is_symlink() and UUID.fullmatch(p.name):
                     record = self.load(p.name)
+                    if record.get("sourceSession", source_session) != source_session:
+                        continue
                     result.append(subset(record, ("id", "createdAt", "run", "disposition", "previousSubmission", "revision")) |
                                   {"profile": record["intake"]["profile"], "requestSha256": record["intake"]["requestSha256"]})
         return sorted(result, key=lambda r: r["createdAt"], reverse=True)
@@ -329,6 +331,8 @@ class Workspace:
             if self.busy is not None:
                 raise Refused("A worker command is active.")
             previous = self.load(parent) if parent else None
+            if previous and previous["intake"].get("mode") == "source":
+                raise Refused("Use the source brief to revise this submission.")
             if previous and previous.get("run"):
                 raise Refused("An admitted engine run must use the existing scoped clarification or re-plan controls.")
             if len(self.list(archived)) >= MAX_RECORDS:
@@ -403,13 +407,29 @@ class Workspace:
             # command status. If the second read also overlaps, ask the browser to poll again.
             trace = None
             unavailable = True
+        record.pop("sourceSession", None)
         if export:
-            record["intake"] = {k: v for k, v in record["intake"].items() if k not in ("request", "criteria")}
+            record["intake"] = {k: v for k, v in record["intake"].items() if k not in ("request", "criteria", "brief")}
         record["engineAvailable"] = self.enabled
         record["stateReadUnavailable"] = unavailable
         record["refreshSuggested"] = changed
         record["trace"] = public_trace(trace) if trace else None
-        record["providerUsage"] = {"mode": "offline replay only", "requests": 0, "cost": "No model request permitted"}
+        if record["intake"].get("mode") == "source":
+            if record["trace"]:
+                record["trace"]["binding"]["briefSha256"] = record["intake"]["briefSha256"]
+                record["trace"]["binding"]["sourceSubmission"] = key
+            if export:
+                # Free-form questions, summaries, file names and task titles may echo the request.
+                record["intake"] = subset(record["intake"], ("mode", "profile", "admitted", "requestSha256",
+                                                           "inventorySha256", "briefSha256"))
+                for task in (record["trace"] or {}).get("tasks", []):
+                    if task["key"] in ("requirements", "design", "plan"):
+                        task.pop("details", None)
+                record["providerUsage"] = {"mode": "isolated source workflow"}
+            else:
+                record["providerUsage"] = {"mode": record["intake"]["source"], "cost": "No paid provider dispatch"}
+        else:
+            record["providerUsage"] = {"mode": "offline replay only", "requests": 0, "cost": "No model request permitted"}
         return record
 
     def _decide(self, key, record, values):
@@ -464,8 +484,17 @@ class Workspace:
             raise Refused("There is no admitted engine run.")
         args = [command, "--run", run]
         with self.lock:
+            if self.load(key).get("superseded") and command != "stop":
+                raise Refused("This scope was superseded. Review the new brief.")
+            if record["intake"].get("mode") == "source" and command in ("decide", "replan", "clarify"):
+                raise Refused("Use separate source decisions or revise the brief.")
             if self.busy is not None and command != "stop":
                 raise Refused("A worker command is active.")
+            if record["intake"].get("mode") == "source" and command in ("approve", "promote"):
+                seen = values.get("binding")
+                if (not isinstance(seen, dict) or seen.get("sourceSubmission") != key
+                        or seen.get("briefSha256") != record["intake"]["briefSha256"]):
+                    raise Refused("Review the current source brief and evidence before deciding.")
             if command == "clarify":
                 if record["intake"]["profile"] != SAFE or set(values) != {"answer"} or values["answer"] not in ("policy-only", "policy-and-expiry"):
                     raise Refused("Choose an offered clarification; custom text cannot change a pinned replay contract.")
@@ -512,8 +541,8 @@ class Workspace:
     def patch(self, key):
         record = self.load(key)
         trace = self.trace(key)
-        if not trace or record["intake"]["profile"] not in PROFILES:
-            raise Refused("No admitted replay candidate.")
+        if not trace or record["intake"]["profile"] not in (*PROFILES, "protected-links", "source-change", "labeled-links"):
+            raise Refused("No admitted candidate.")
         release = next((t.get("output") for t in trace["tasks"] if t["key"] == "release" and t["status"] == "SUCCEEDED"), None)
         if not isinstance(release, dict) or release.get("patchSha256") != trace["binding"].get("patchSha256"):
             raise Refused("No current bound candidate patch.")

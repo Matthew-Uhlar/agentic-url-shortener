@@ -2,13 +2,7 @@ package dev.shortener.workflow;
 
 import org.springframework.stereotype.Component;
 
-/**
- * Implementation, live. The engine never calls a model provider or runs a command that
- * could: live proposals are produced only by the gated, federated GitHub workflow and
- * enter a run as recorded, digest-bound fixtures. So this handler always reports
- * Unavailable, and a scenario that asks for live falls back to its replayed proposal at
- * once. It exists to exercise and record the fallback path (Codex review of PR 20).
- */
+/** Accept the workspace adapter's sealed output. A failed generation never falls back to replay. */
 @Component
 class LiveProposalTask implements TaskHandler {
     @Override
@@ -17,7 +11,13 @@ class LiveProposalTask implements TaskHandler {
     }
 
     @Override
-    public TaskOutcome run(TaskContext ctx) {
+    public TaskOutcome run(TaskContext ctx) throws Exception {
+        if (ctx.scenario().generated()) {
+            if (ctx.params().has("override")) {
+                return new TaskOutcome.Failed("Reconfirm the brief to change generated work.");
+            }
+            return ReplayProposalTask.load(ctx, ctx.scenario().sourceDigest("origin"));
+        }
         return new TaskOutcome.Unavailable("live proposals are not run by the engine; using the recorded replay");
     }
 }

@@ -240,6 +240,14 @@ public final class Scenario {
         return spec.path("clarification").path("question").asText("");
     }
 
+    boolean generated() {
+        return proposal().path("generated").asBoolean(false);
+    }
+
+    String sourceDigest(String field) {
+        return proposal().path(field).asText("");
+    }
+
     public boolean live() {
         return proposal().path("live").asBoolean(false);
     }

@@ -65,6 +65,13 @@
         <button type="button" data-example="Let signed-in creators choose an eight-character short code.">Custom code</button>
       </div>
       <p class="muted" id="provider-disclosure" hidden>Anthropic receives the requirement, clarification and baseline digest after separate technical review and owner authorization.</p>
+      <div id="source-entry" hidden>
+        <p class="muted" id="source-help"></p>
+        <div class="presets">
+          <button type="button" id="source-start">Plan a code change</button>
+          <button type="button" id="source-example">Try password protection</button>
+        </div>
+      </div>
       <div class="actions">
         <button type="submit" id="proposal-submit">Submit requirement</button>
         <button type="button" id="cancel-revision" hidden>Cancel edit</button>
@@ -78,6 +85,11 @@
     <div id="proposal-detail"></div>
   </section>
 </div>
+<section class="panel" id="source-review" aria-labelledby="source-heading" tabindex="-1" hidden>
+  <h2 id="source-heading">Clarify a code change</h2>
+  <p role="status" id="source-status"></p>
+  <div id="source-detail"></div>
+</section>
 <section class="panel" id="results" hidden>
   <h2>Test results</h2>
   <div id="test-output"></div>
@@ -87,6 +99,14 @@
   <div id="proposal-list"></div>
   <button id="reload-proposals" type="button">Refresh history</button>
 </details>
+<section class="panel" id="review-tour">
+  <h2>Follow a change through the workflow</h2>
+  <p>See the plan, code changes, tests and approval history from an earlier run. Exploring this example leaves the shortener unchanged.</p>
+  <div class="actions"><button type="button" id="tour-source">See source verification</button>
+    <button type="button" id="tour-revision">Explore two revisions</button>
+    <button type="button" id="tour-runs">See the execution graph</button></div>
+  <div id="tour-source-results" aria-live="polite"></div>
+</section>
 <details class="panel" id="recordings">
 <summary>Scenario evidence · Greenfield, brownfield and ambiguous scenarios</summary>
 <p>Explore saved runs, plans, code changes and tests. Replays use isolated copies and simulated approvals. They cannot change the URL shortener.</p>
@@ -94,7 +114,7 @@
 <a href="/history#replan-demo">See a change in scope</a></div>
 <div id="shared-runs"></div>
 <details id="replays">
-<summary>Replay tools and execution graph</summary>
+<summary>Isolated runs and execution graph</summary>
 <section class="hero" id="scenarios">
 <p class="eyebrow">PostgreSQL workflow</p>
 <h2>Recorded scenarios</h2>
@@ -187,7 +207,7 @@
 </section>
 </details>
 </details>
-<footer>Changes apply to this running shortener. Restore returns new links to 60 minutes and 1,024 slots.</footer>
+<footer>Approved settings affect this shared shortener. Source changes and recorded runs use separate, isolated targets.</footer>
 </main>
 </body>
 </html>

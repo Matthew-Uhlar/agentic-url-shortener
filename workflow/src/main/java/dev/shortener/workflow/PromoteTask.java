@@ -109,12 +109,18 @@ class PromoteTask implements TaskHandler {
     private String approvalProblem(RunRecord run) {
         if (!settings.demoMode() || !run.demoMode()) return "normal promotion requires verified reviews";
         List<Map<String, Object>> approvals = jdbc.queryForList("""
-                select approval_authority(t) as tech, approval_authority(o) as owner from workflow_run r
+                select approval_authority(t) as tech, approval_authority(o) as owner,
+                       t.approver as ta, o.approver as oa, t.provenance as tp, o.provenance as op from workflow_run r
                 join approval t on t.run_id = r.id join approval o on o.run_id = r.id
                 where r.id = ? and ordered_approvals(t, o, r)
                 """, run.id());
         if (approvals.size() != 1) return "promotion requires two ordered, authorized approvals from independent people";
         var pair = approvals.get(0);
+        if (SourceReview.required(run.spec())
+                && (!SourceReview.valid(run, "TECHNICAL", (String) pair.get("ta"), "APPROVE", (String) pair.get("tp"))
+                    || !SourceReview.valid(run, "OWNER", (String) pair.get("oa"), "APPROVE", (String) pair.get("op")))) {
+            return "the source approval signatures no longer match this release";
+        }
         if (!settings.technicalReviewers().contains(pair.get("tech")) || !settings.owners().contains(pair.get("owner"))) {
             return "approval is not authorized by the current configuration";
         }

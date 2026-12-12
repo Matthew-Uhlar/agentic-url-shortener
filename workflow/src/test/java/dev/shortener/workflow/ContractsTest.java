@@ -248,7 +248,12 @@ class ContractsTest {
                 assertTrue(m.find(), v.toString());
                 List<String> names = java.util.Arrays.stream(m.group(1).split(","))
                         .map(t -> t.strip().replace("\"", "")).filter(t -> !t.isEmpty()).toList();
-                assertEquals(Contracts.LIB_FILES, names, v.toString());
+                String scenario = v.getParent().getParent().getFileName().toString();
+                var expected = new java.util.ArrayList<>(Contracts.LIB_FILES);
+                if (scenario.equals("protected-links")) expected.add("source_checks.py");
+                if (scenario.equals("labeled-links")) expected.add("label_checks.py");
+                assertEquals(expected, names, v.toString());
+                assertEquals(names, Contracts.verifierModules(scenario), v.toString());
             }
         }
     }

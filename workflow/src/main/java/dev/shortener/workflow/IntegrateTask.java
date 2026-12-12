@@ -66,6 +66,9 @@ class IntegrateTask implements TaskHandler {
                 models.add(p.path("model").asText(""));
             }
             merged.put("requirementSha256", ctx.run().requirementSha256());
+            if (ctx.scenario().generated()) {
+                merged.put("briefSha256", ctx.scenario().sourceDigest("briefSha256"));
+            }
             if (answer != null) {
                 merged.put("answer", answer);
                 Path revised = ctx.scenario().replaySource(answer).resolve("requirements.json");

@@ -1,0 +1,1244 @@
+{
+  "answers": [
+    [
+      "Who can add, edit, remove, and view labels, and should labels be supported during link creation, afterward, or both?",
+      "Anyone already able to create a link may supply an optional public JSON string field named label on POST /api/links. Creation only. Do not add edit or removal endpoints. Anyone with the code can see it on metadata reads."
+    ],
+    [
+      "What length, characters, and whitespace rules should labels follow, and must labels be unique?",
+      "Strip leading and trailing whitespace with Java String.strip(). Accept 1 through 40 Unicode code points after stripping. Reject blank values, null, non-strings and any ISO control characters anywhere in the original. Duplicate labels are allowed."
+    ],
+    [
+      "How should existing links and clients that omit labels be handled, and where should labels appear in API responses or redirects?",
+      "Keep existing links and unlabeled clients unchanged. Omit the field entirely when absent. Return a supplied label in the create response and GET /api/links/{code}. Never include the label in redirects or alter the destination."
+    ],
+    [
+      "What should happen when a label is invalid, and what observable results would confirm the feature works as intended?",
+      "Invalid input returns HTTP 400 with a problem body, without storing the link. Verify boundaries, Unicode, duplicate labels, restart persistence, old links, schema migration and the existing redirect contract. No other behavior changes."
+    ]
+  ],
+  "brief": {
+    "baseDigest": "486aa141d2ac27cb193d654ac1b6252e39587c3f78958e532e75e4f00daa8246",
+    "contract": "# Optional public labels on new links\n\n- Keep the stage 1 API and migration support. A caller who can create links may supply a public label on POST /api/links. No edit or delete endpoint.\n- If supplied, label must be a JSON string with 1 to 40 Unicode code points after Java String.strip(). Reject ISO control characters anywhere in the original value. Duplicate labels are allowed.\n- Invalid input returns HTTP 400 with a problem body and saves nothing. Null, empty, blank and non-string labels are invalid.\n- A supplied label appears stripped in the creation response and GET /api/links/{code}. Omit the label field entirely for old links and new links without a label.\n- Do not expose labels during redirects or change the destination. Preserve labels after restart. Include focused tests, API usage and migration notes.\n",
+    "contractProfile": "labeled-links",
+    "criteria": [
+      "POST /api/links accepts an optional JSON string field named label from anyone authorized to create links. No label editing or removal endpoints are added.",
+      "Reject ISO control characters anywhere in the original label. Apply Java String.strip() and accept 1–40 Unicode code points inclusive, including supplementary characters. Duplicate labels are allowed.",
+      "Null, non-string, blank, oversized or otherwise invalid labels return HTTP 400 with a problem body and do not create a link.",
+      "The creation response and GET /api/links/{code} return the stripped label when supplied. Anyone with the code can read it. Omit the field entirely when absent.",
+      "Schema migration preserves existing links without labels. New labels survive application restarts, and clients omitting labels retain existing behavior.",
+      "Redirects retain their existing contract and destination, never expose labels, and all unrelated behavior remains unchanged."
+    ],
+    "decisions": [
+      {
+        "answer": "Anyone already able to create a link may supply an optional public JSON string field named label on POST /api/links. Creation only. Do not add edit or removal endpoints. Anyone with the code can see it on metadata reads.",
+        "question": "Who can add, edit, remove, and view labels, and should labels be supported during link creation, afterward, or both?"
+      },
+      {
+        "answer": "Strip leading and trailing whitespace with Java String.strip(). Accept 1 through 40 Unicode code points after stripping. Reject blank values, null, non-strings and any ISO control characters anywhere in the original. Duplicate labels are allowed.",
+        "question": "What length, characters, and whitespace rules should labels follow, and must labels be unique?"
+      },
+      {
+        "answer": "Keep existing links and unlabeled clients unchanged. Omit the field entirely when absent. Return a supplied label in the create response and GET /api/links/{code}. Never include the label in redirects or alter the destination.",
+        "question": "How should existing links and clients that omit labels be handled, and where should labels appear in API responses or redirects?"
+      },
+      {
+        "answer": "Invalid input returns HTTP 400 with a problem body, without storing the link. Verify boundaries, Unicode, duplicate labels, restart persistence, old links, schema migration and the existing redirect contract. No other behavior changes.",
+        "question": "What should happen when a label is invalid, and what observable results would confirm the feature works as intended?"
+      }
+    ],
+    "mode": "operator",
+    "model": "Codex CLI (ChatGPT)",
+    "password": false,
+    "questions": [],
+    "request": "Let creators attach a short label to a link.",
+    "summary": "Allow existing link creators to supply an optional public label during creation. Validate, strip and persist labels, expose them in creation and metadata responses, and preserve existing links and redirect behavior."
+  },
+  "calls": [
+    {
+      "finished": "2026-12-12T23:03:05.357096+00:00",
+      "phase": "interpret",
+      "requestSha256": "14f0a541bf65aacca06f8a490ef54a9efc44e30ce3bafe7fff6ebff64888d141",
+      "responseSha256": "e08b01c969bad2eaa27523257085f381e32d34e4dc1570512063d1fbacc2b93f",
+      "started": "2026-12-12T23:02:58.023041+00:00",
+      "usage": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 8832,
+        "input_tokens": 11576,
+        "output_tokens": 115,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "finished": "2026-12-12T23:04:22.961386+00:00",
+      "phase": "interpret",
+      "requestSha256": "cd44d882c970179188cd477b404c36ba4919ee751f607532cf5708d0059dd458",
+      "responseSha256": "4531501361527c376b59f5ed6f4520b0b40dd796faba78ee2059efd7ca295281",
+      "started": "2026-12-12T23:04:13.977872+00:00",
+      "usage": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 8832,
+        "input_tokens": 11861,
+        "output_tokens": 220,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "finished": "2026-12-12T23:08:21.352286+00:00",
+      "phase": "generate",
+      "requestSha256": "353893fce33c41b57143595cc25d7b6d66796534350f1bd205d297e9dd9bf1d8",
+      "responseSha256": "7d8bee1e9d26502c48703895d4900df88ccd26475127fdb2ec745c1ea520e2cd",
+      "started": "2026-12-12T23:04:57.176827+00:00",
+      "usage": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 8832,
+        "input_tokens": 27695,
+        "output_tokens": 10025,
+        "reasoning_output_tokens": 105
+      }
+    }
+  ],
+  "checks": {
+    "passed": 35,
+    "total": 35
+  },
+  "criteria": [
+    "POST /api/links accepts an optional JSON string field named label from anyone authorized to create links. No label editing or removal endpoints are added.",
+    "Reject ISO control characters anywhere in the original label. Apply Java String.strip() and accept 1–40 Unicode code points inclusive, including supplementary characters. Duplicate labels are allowed.",
+    "Null, non-string, blank, oversized or otherwise invalid labels return HTTP 400 with a problem body and do not create a link.",
+    "The creation response and GET /api/links/{code} return the stripped label when supplied. Anyone with the code can read it. Omit the field entirely when absent.",
+    "Schema migration preserves existing links without labels. New labels survive application restarts, and clients omitting labels retain existing behavior.",
+    "Redirects retain their existing contract and destination, never expose labels, and all unrelated behavior remains unchanged."
+  ],
+  "limitations": [
+    "The target is disposable Git storage, separate from the website.",
+    "The technical decision followed a second AI agent’s review. The owner authorized a delegated signature in chat. The operator used both demo keys on one machine. They establish key possession for this run, without independently proving human identity.",
+    "The signature covers the confirmed brief, plan, tested patch, candidate and review evidence. Inference timing and token counts come from the operator’s CLI."
+  ],
+  "method": "The operator used a signed-in Codex CLI session for two interpretation turns and one new generation. The requester delegated the four test answers to the operator. A separate Linux worker ran the Java and PostgreSQL workflow.",
+  "model": "Codex CLI (ChatGPT)",
+  "plan": {
+    "briefSha256": "a6573c326c08953003b0117a3ab406eba87065c155175ff37077874eb1c9916c",
+    "impact": [
+      "Existing links and requests without labels retain their response shapes and redirect behavior.",
+      "Flyway V2 adds a nullable label column without modifying existing links or the V1 migration.",
+      "Invalid labels return HTTP 400 with the existing malformed_request problem code before storage.",
+      "Labels are public on creation and metadata reads only. Duplicate labels are allowed.",
+      "Database-backed tests cover migration, persistence across application context recreation and redirect isolation."
+    ],
+    "provenance": "operator-model",
+    "responseSha256": "7d8bee1e9d26502c48703895d4900df88ccd26475127fdb2ec745c1ea520e2cd",
+    "tasks": [
+      {
+        "dependsOn": [],
+        "id": "storage",
+        "sha256": "54aa3a45028a1b1f670d4e0a714fb9de4f3691657f412e58b55cdf68a9a3ff39",
+        "stage": "implementation",
+        "targetPaths": [
+          "shortener/src/main/java/dev/shortener/app/link/InvalidLabelException.java",
+          "shortener/src/main/java/dev/shortener/app/link/Link.java",
+          "shortener/src/main/java/dev/shortener/app/link/LinkLabel.java",
+          "shortener/src/main/java/dev/shortener/app/link/LinkRepository.java",
+          "shortener/src/main/java/dev/shortener/app/link/LinkService.java",
+          "shortener/src/main/resources/db/migration/V2__link_labels.sql"
+        ],
+        "title": "Persist optional labels while preserving existing creation and lookup behavior"
+      },
+      {
+        "dependsOn": [
+          "storage"
+        ],
+        "id": "api",
+        "sha256": "2eb64e3f62c730efd9e46b2d5ea25a333f14969cb61754fc8182b97be5e90e31",
+        "stage": "implementation",
+        "targetPaths": [
+          "shortener/src/main/java/dev/shortener/app/web/LinkController.java",
+          "shortener/src/main/java/dev/shortener/app/web/LinkResponse.java",
+          "shortener/src/main/java/dev/shortener/app/web/ProblemResponses.java"
+        ],
+        "title": "Accept labels at creation and include them only in labeled metadata responses"
+      },
+      {
+        "dependsOn": [
+          "api"
+        ],
+        "id": "tests",
+        "sha256": "9e115d3c56c04b4261306b3fb40c1bd1c3c959a71b5fe9476d4e639d979f9955",
+        "stage": "testing",
+        "targetPaths": [
+          "shortener/src/test/java/dev/shortener/app/link/LinkLabelTest.java",
+          "shortener/src/test/java/dev/shortener/app/web/LinkLabelIntegrationTest.java",
+          "shortener/src/test/java/dev/shortener/app/web/LinkLabelMigrationTest.java",
+          "shortener/src/test/java/dev/shortener/app/web/LinkLabelRestartTest.java"
+        ],
+        "title": "Verify Unicode validation, API compatibility, migration, restart persistence and redirects"
+      },
+      {
+        "dependsOn": [
+          "api"
+        ],
+        "id": "docs",
+        "sha256": "8d05c86f430d8107816ecea81fb430fe78dd0a9b29730015bb4b1e4c80ea6734",
+        "stage": "documentation",
+        "targetPaths": [
+          "docs/shortener/README.md"
+        ],
+        "title": "Document public label usage, validation, compatibility and the V2 migration"
+      }
+    ]
+  },
+  "refusals": [
+    "technical invalid signature",
+    "technical stale evidence",
+    "owner invalid signature",
+    "owner stale evidence"
+  ],
+  "request": "Let creators attach a short label to a link.",
+  "responseSha256": "7d8bee1e9d26502c48703895d4900df88ccd26475127fdb2ec745c1ea520e2cd",
+  "reviewKeys": {
+    "owner": "df9bffda9b5a37b4a13213b5348e71496c22a2829c7d61fcc90c5585822e3ade",
+    "technical": "2683cc0237e4e51c23325d1c315108c8841ade8f1231b38284d68ee511a22fe1"
+  },
+  "schema": 1,
+  "scope": "Allow existing link creators to supply an optional public label during creation. Validate, strip and persist labels, expose them in creation and metadata responses, and preserve existing links and redirect behavior.",
+  "trace": {
+    "approvalMode": "demo (signed)",
+    "approvals": [
+      {
+        "approver": "codex",
+        "candidate_commit": "558940d5d09e29958d0551eb760dd4d5cfd0d38b",
+        "candidate_sha256": "f7009c556695a198c406ce9cba87af55f16bd541431b3208b6b769dd7edcf0a3",
+        "decided_at": 1797117060639,
+        "decision": "APPROVE",
+        "evidence_sha256": "bcc23f636adcd4ff995d5bfcd60ba7546da7be11cc40194299b2ada73c55b892",
+        "patch_sha256": "53bbba5854a70dfd0c911558576040de9a43cff8a2f7c860a2026b823c14ec87",
+        "plan_revision": 1,
+        "provenance": "signed-demo-v1:/JdGXFYFHBrev4G4ciGyc3NRN4QF4LAr+xZtaMDMVIGWkIz00ZFx/oB1IAvFDNQVvr+WsM04cNsTfxQhKBMzCQ==",
+        "requirement_sha256": "3b6f1959320abab5f732a7c8a2ac6471398bc9b216a2680e14c094f0e5d72490",
+        "role": "TECHNICAL"
+      },
+      {
+        "approver": "owner",
+        "candidate_commit": "558940d5d09e29958d0551eb760dd4d5cfd0d38b",
+        "candidate_sha256": "f7009c556695a198c406ce9cba87af55f16bd541431b3208b6b769dd7edcf0a3",
+        "decided_at": 1797117471228,
+        "decision": "APPROVE",
+        "evidence_sha256": "bcc23f636adcd4ff995d5bfcd60ba7546da7be11cc40194299b2ada73c55b892",
+        "patch_sha256": "53bbba5854a70dfd0c911558576040de9a43cff8a2f7c860a2026b823c14ec87",
+        "plan_revision": 1,
+        "provenance": "signed-demo-v1:6Q14GQm607ZYTAu5iL318U90q1LFkj9V5XG4telXhb6/oC35FTl1aUK313OMyML+XHN6cyFYYa6HQbEs1yFfAg==",
+        "requirement_sha256": "3b6f1959320abab5f732a7c8a2ac6471398bc9b216a2680e14c094f0e5d72490",
+        "role": "OWNER"
+      }
+    ],
+    "attempts": [
+      {
+        "attempt": 1,
+        "finished_at": 1797116987477,
+        "handler": "requirements",
+        "input_sha256": "1e6d71dbab802f50b7921cc16fff9afeb71b7a24352e838ade4c51698716ac6c",
+        "key": "requirements",
+        "millis": 44,
+        "output_sha256": "e5b07c352b8ccc5f8b8a9d8e5d6e9f55c1a0702752f9ff884130ddd23714a724",
+        "plan_revision": 1,
+        "recovered": false,
+        "started_at": 1797116987433,
+        "status": "SUCCEEDED"
+      },
+      {
+        "attempt": 1,
+        "finished_at": 1797116987651,
+        "handler": "baseline",
+        "input_sha256": "6d4c845cdd57b59e2b4611966f9ec15801e087edeb2266aa3bdcf01ecc411e6c",
+        "key": "baseline",
+        "millis": 155,
+        "output_sha256": "568772154ffd8a0eee5a96979961506c5b8b3f6fa125b78ff0312a85b1cdb7da",
+        "plan_revision": 1,
+        "recovered": false,
+        "started_at": 1797116987497,
+        "status": "SUCCEEDED"
+      },
+      {
+        "attempt": 1,
+        "finished_at": 1797116987518,
+        "handler": "design",
+        "input_sha256": "1594149f81eee4e1f62a66bea8780bf7911f60ee744f216c8d2c0ea7dae178f0",
+        "key": "design",
+        "millis": 14,
+        "output_sha256": "54ffb6e0cff5b8997fa78a63aaaffc92b60b4e806e4d864d77f4459808206893",
+        "plan_revision": 1,
+        "recovered": false,
+        "started_at": 1797116987504,
+        "status": "SUCCEEDED"
+      },
+      {
+        "attempt": 1,
+        "finished_at": 1797116987567,
+        "handler": "plan",
+        "input_sha256": "385d3157cc826f8f57ace00a5f4e57378fce80fce0e8776f2b626d2bcda42350",
+        "key": "plan",
+        "millis": 29,
+        "output_sha256": "3554c0206cfbf9d325f1e28111f89434ffeb242b533915671ab63f0dabb85634",
+        "plan_revision": 1,
+        "recovered": false,
+        "started_at": 1797116987537,
+        "status": "SUCCEEDED"
+      },
+      {
+        "attempt": 1,
+        "finished_at": 1797116987626,
+        "handler": "live-proposal",
+        "input_sha256": "e7dc1e376e7b3b62c1c6a63d66af8350b58164439bfccc2c0c70c1f1ae0951ba",
+        "key": "impl-storage",
+        "millis": 12,
+        "output_sha256": "2f8bb9d41f011ae9797d23bd8a78a268550d1a2aba71df423d1ef21b1243e3c1",
+        "plan_revision": 1,
+        "recovered": false,
+        "started_at": 1797116987615,
+        "status": "SUCCEEDED"
+      },
+      {
+        "attempt": 1,
+        "finished_at": 1797116987659,
+        "handler": "live-proposal",
+        "input_sha256": "7baa8fffec5fdfaca385cd3428697c61e2ca556c6e5cca497a3303faa12afcea",
+        "key": "impl-api",
+        "millis": 12,
+        "output_sha256": "419adedb724e7cbf281bf1ba7b4235a088c46e9ca8468f83caa0cddee9226b84",
+        "plan_revision": 1,
+        "recovered": false,
+        "started_at": 1797116987647,
+        "status": "SUCCEEDED"
+      },
+      {
+        "attempt": 1,
+        "finished_at": 1797116987688,
+        "handler": "live-proposal",
+        "input_sha256": "ca0109245617d5b44217bb11cf1ad0f37eb4f8c196a22129d9ba927a9deebc83",
+        "key": "impl-tests",
+        "millis": 13,
+        "output_sha256": "0b84437af53d4ff9db1eaca057959a1e5b29c2d96d1f9d15487d53736df9dd9f",
+        "plan_revision": 1,
+        "recovered": false,
+        "started_at": 1797116987674,
+        "status": "SUCCEEDED"
+      },
+      {
+        "attempt": 1,
+        "finished_at": 1797116987703,
+        "handler": "live-proposal",
+        "input_sha256": "3d4622bc7f265922e2fe6e5a4eba5d39a4c5d4e1a321bff959ced36d5ff1fd73",
+        "key": "impl-docs",
+        "millis": 19,
+        "output_sha256": "1467479cd4df5e000292bcb7729928b84dfaf527c1a665f06d6fd24bb0215330",
+        "plan_revision": 1,
+        "recovered": false,
+        "started_at": 1797116987684,
+        "status": "SUCCEEDED"
+      },
+      {
+        "attempt": 1,
+        "finished_at": 1797116987733,
+        "handler": "integrate",
+        "input_sha256": "8e23b72f91c81d5cd2abe4d62b0be3851de8433e839de449197c119dd9c175ed",
+        "key": "integrate",
+        "millis": 16,
+        "output_sha256": "b9f596e2c26c1df73f1c0fbe134542c6b9bf646fe07263971c4089182da64c3d",
+        "plan_revision": 1,
+        "recovered": false,
+        "started_at": 1797116987718,
+        "status": "SUCCEEDED"
+      },
+      {
+        "attempt": 1,
+        "finished_at": 1797117027423,
+        "handler": "verify",
+        "input_sha256": "cec1ebbb2d80e48b1e5f7414d14462ad4c4d75ce8e5beb94beb00b63062246a9",
+        "key": "test",
+        "millis": 39676,
+        "output_sha256": "78c7e90aba5e35a863486844bdd9ab174bb88f22af328c61fc0fea4461a8610e",
+        "plan_revision": 1,
+        "recovered": false,
+        "started_at": 1797116987746,
+        "status": "SUCCEEDED"
+      },
+      {
+        "attempt": 1,
+        "finished_at": 1797117027443,
+        "handler": "security-scan",
+        "input_sha256": "670db22442d6d1868cf61b58dcda374c226a60559c44743e04b7ad2b71cd4404",
+        "key": "security",
+        "millis": 11,
+        "output_sha256": "de3fa039b0424997c208c6343a909141c5616223a6151976a7a725eb9f756551",
+        "plan_revision": 1,
+        "recovered": false,
+        "started_at": 1797117027431,
+        "status": "SUCCEEDED"
+      },
+      {
+        "attempt": 1,
+        "finished_at": 1797117027445,
+        "handler": "change-note",
+        "input_sha256": "0b9b215d28ac1c748979a7919efd3c2262679bc3e833dd644643174f4c230895",
+        "key": "docs",
+        "millis": 9,
+        "output_sha256": "af90b20801c88fbb7292fe142c35608d18ce6d39ebe38512795470ffd903aec8",
+        "plan_revision": 1,
+        "recovered": false,
+        "started_at": 1797117027435,
+        "status": "SUCCEEDED"
+      },
+      {
+        "attempt": 1,
+        "finished_at": 1797117027561,
+        "handler": "release",
+        "input_sha256": "f9306a6cddb599a531784b023e892b6b481e3ac5aee695422e85183edbb872f3",
+        "key": "release",
+        "millis": 110,
+        "output_sha256": "277f01ea4d5879e3995e25fa60dabaf1e8b160f794de1a803fc8d0bf38234cc6",
+        "plan_revision": 1,
+        "recovered": false,
+        "started_at": 1797117027452,
+        "status": "SUCCEEDED"
+      },
+      {
+        "attempt": 1,
+        "finished_at": 1797117483952,
+        "handler": "promote",
+        "input_sha256": "4a4cd1eaad538b0139fe52e7e454b8735d2ac464ceb13776b579b73f11cc20d4",
+        "key": "promote",
+        "millis": 128,
+        "output_sha256": "9ad7dbf649f8ae23f5769078cf08f795c61ff138b794828f6749211b753f6dce",
+        "plan_revision": 1,
+        "recovered": false,
+        "started_at": 1797117483823,
+        "status": "SUCCEEDED"
+      },
+      {
+        "attempt": 1,
+        "finished_at": 1797117506253,
+        "handler": "smoke",
+        "input_sha256": "9e04040b01e15c87ea780f521110cfc0108987cf6cbd5394a040cbb7c951fba8",
+        "key": "smoke",
+        "millis": 22283,
+        "output_sha256": "7353e54de9ef5a714a7ef91c39178754bc287c8e12d0729868f1c1a7c06910c0",
+        "plan_revision": 1,
+        "recovered": false,
+        "started_at": 1797117483970,
+        "status": "SUCCEEDED"
+      }
+    ],
+    "binding": {
+      "baseCommit": "3269385c951c7de9162a77b7f208a591f76d8403",
+      "briefSha256": "a6573c326c08953003b0117a3ab406eba87065c155175ff37077874eb1c9916c",
+      "candidateCommit": "558940d5d09e29958d0551eb760dd4d5cfd0d38b",
+      "candidateSha256": "f7009c556695a198c406ce9cba87af55f16bd541431b3208b6b769dd7edcf0a3",
+      "evidenceSha256": "bcc23f636adcd4ff995d5bfcd60ba7546da7be11cc40194299b2ada73c55b892",
+      "patchSha256": "53bbba5854a70dfd0c911558576040de9a43cff8a2f7c860a2026b823c14ec87",
+      "planRevision": 1,
+      "planSha256": "16d20e3072658e901826eac1728d0184eda11d2633978b3d9183e917f1818f37",
+      "requirementSha256": "3b6f1959320abab5f732a7c8a2ac6471398bc9b216a2680e14c094f0e5d72490"
+    },
+    "clarification": null,
+    "demoMode": true,
+    "events": [
+      {
+        "actor": "operator",
+        "at": 1797116985484,
+        "detail": {},
+        "from_state": null,
+        "id": 1,
+        "kind": "RUN_CREATED",
+        "to_state": "RECEIVED"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987382,
+        "detail": {},
+        "from_state": "RECEIVED",
+        "id": 2,
+        "kind": "EXECUTION_STARTED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987438,
+        "detail": {
+          "attempt": 1,
+          "planRevision": 1,
+          "task": "requirements"
+        },
+        "from_state": "EXECUTING",
+        "id": 3,
+        "kind": "TASK_STARTED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987482,
+        "detail": {
+          "attempt": 1,
+          "outcome": "SUCCEEDED",
+          "task": "requirements"
+        },
+        "from_state": "EXECUTING",
+        "id": 4,
+        "kind": "TASK_SUCCEEDED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987498,
+        "detail": {
+          "attempt": 1,
+          "planRevision": 1,
+          "task": "baseline"
+        },
+        "from_state": "EXECUTING",
+        "id": 5,
+        "kind": "TASK_STARTED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987506,
+        "detail": {
+          "attempt": 1,
+          "planRevision": 1,
+          "task": "design"
+        },
+        "from_state": "EXECUTING",
+        "id": 6,
+        "kind": "TASK_STARTED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987519,
+        "detail": {
+          "attempt": 1,
+          "outcome": "SUCCEEDED",
+          "task": "design"
+        },
+        "from_state": "EXECUTING",
+        "id": 7,
+        "kind": "TASK_SUCCEEDED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987539,
+        "detail": {
+          "attempt": 1,
+          "planRevision": 1,
+          "task": "plan"
+        },
+        "from_state": "EXECUTING",
+        "id": 8,
+        "kind": "TASK_STARTED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987568,
+        "detail": {
+          "attempt": 1,
+          "outcome": "SUCCEEDED",
+          "task": "plan"
+        },
+        "from_state": "EXECUTING",
+        "id": 9,
+        "kind": "TASK_SUCCEEDED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987594,
+        "detail": {
+          "planRevision": 1
+        },
+        "from_state": "EXECUTING",
+        "id": 10,
+        "kind": "GRAPH_EXPANDED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987616,
+        "detail": {
+          "attempt": 1,
+          "planRevision": 1,
+          "task": "impl-storage"
+        },
+        "from_state": "EXECUTING",
+        "id": 11,
+        "kind": "TASK_STARTED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987629,
+        "detail": {
+          "attempt": 1,
+          "outcome": "SUCCEEDED",
+          "task": "impl-storage"
+        },
+        "from_state": "EXECUTING",
+        "id": 12,
+        "kind": "TASK_SUCCEEDED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987648,
+        "detail": {
+          "attempt": 1,
+          "planRevision": 1,
+          "task": "impl-api"
+        },
+        "from_state": "EXECUTING",
+        "id": 13,
+        "kind": "TASK_STARTED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987654,
+        "detail": {
+          "attempt": 1,
+          "outcome": "SUCCEEDED",
+          "task": "baseline"
+        },
+        "from_state": "EXECUTING",
+        "id": 14,
+        "kind": "TASK_SUCCEEDED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987661,
+        "detail": {
+          "attempt": 1,
+          "outcome": "SUCCEEDED",
+          "task": "impl-api"
+        },
+        "from_state": "EXECUTING",
+        "id": 15,
+        "kind": "TASK_SUCCEEDED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987676,
+        "detail": {
+          "attempt": 1,
+          "planRevision": 1,
+          "task": "impl-tests"
+        },
+        "from_state": "EXECUTING",
+        "id": 16,
+        "kind": "TASK_STARTED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987686,
+        "detail": {
+          "attempt": 1,
+          "planRevision": 1,
+          "task": "impl-docs"
+        },
+        "from_state": "EXECUTING",
+        "id": 17,
+        "kind": "TASK_STARTED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987689,
+        "detail": {
+          "attempt": 1,
+          "outcome": "SUCCEEDED",
+          "task": "impl-tests"
+        },
+        "from_state": "EXECUTING",
+        "id": 18,
+        "kind": "TASK_SUCCEEDED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987707,
+        "detail": {
+          "attempt": 1,
+          "outcome": "SUCCEEDED",
+          "task": "impl-docs"
+        },
+        "from_state": "EXECUTING",
+        "id": 19,
+        "kind": "TASK_SUCCEEDED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987720,
+        "detail": {
+          "attempt": 1,
+          "planRevision": 1,
+          "task": "integrate"
+        },
+        "from_state": "EXECUTING",
+        "id": 20,
+        "kind": "TASK_STARTED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987735,
+        "detail": {
+          "attempt": 1,
+          "outcome": "SUCCEEDED",
+          "task": "integrate"
+        },
+        "from_state": "EXECUTING",
+        "id": 21,
+        "kind": "TASK_SUCCEEDED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797116987747,
+        "detail": {
+          "attempt": 1,
+          "planRevision": 1,
+          "task": "test"
+        },
+        "from_state": "EXECUTING",
+        "id": 22,
+        "kind": "TASK_STARTED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "workflow",
+        "at": 1797116987752,
+        "detail": {
+          "attempt": 1
+        },
+        "from_state": "EXECUTING",
+        "id": 23,
+        "kind": "VERIFIER_INVOKED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797117027424,
+        "detail": {
+          "attempt": 1,
+          "outcome": "SUCCEEDED",
+          "task": "test"
+        },
+        "from_state": "EXECUTING",
+        "id": 24,
+        "kind": "TASK_SUCCEEDED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797117027432,
+        "detail": {
+          "attempt": 1,
+          "planRevision": 1,
+          "task": "security"
+        },
+        "from_state": "EXECUTING",
+        "id": 25,
+        "kind": "TASK_STARTED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797117027436,
+        "detail": {
+          "attempt": 1,
+          "planRevision": 1,
+          "task": "docs"
+        },
+        "from_state": "EXECUTING",
+        "id": 26,
+        "kind": "TASK_STARTED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797117027443,
+        "detail": {
+          "attempt": 1,
+          "outcome": "SUCCEEDED",
+          "task": "security"
+        },
+        "from_state": "EXECUTING",
+        "id": 27,
+        "kind": "TASK_SUCCEEDED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797117027446,
+        "detail": {
+          "attempt": 1,
+          "outcome": "SUCCEEDED",
+          "task": "docs"
+        },
+        "from_state": "EXECUTING",
+        "id": 28,
+        "kind": "TASK_SUCCEEDED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797117027453,
+        "detail": {
+          "attempt": 1,
+          "planRevision": 1,
+          "task": "release"
+        },
+        "from_state": "EXECUTING",
+        "id": 29,
+        "kind": "TASK_STARTED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "workflow",
+        "at": 1797117027560,
+        "detail": {},
+        "from_state": "EXECUTING",
+        "id": 30,
+        "kind": "CANDIDATE_REF_PUBLISHED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797117027562,
+        "detail": {
+          "attempt": 1,
+          "outcome": "SUCCEEDED",
+          "task": "release"
+        },
+        "from_state": "EXECUTING",
+        "id": 31,
+        "kind": "TASK_SUCCEEDED",
+        "to_state": "EXECUTING"
+      },
+      {
+        "actor": "runner-b5bf3472-96e7-4497-8d3e-62ab6df6000d/d9f7dd78-4a19-4839-a257-6b88ec514783",
+        "at": 1797117027564,
+        "detail": {
+          "planRevision": 1
+        },
+        "from_state": "EXECUTING",
+        "id": 32,
+        "kind": "RELEASE_READY",
+        "to_state": "AWAITING_TECHNICAL_REVIEW"
+      },
+      {
+        "actor": "codex",
+        "at": 1797117033220,
+        "detail": {
+          "decision": "APPROVE",
+          "role": "TECHNICAL"
+        },
+        "from_state": "AWAITING_TECHNICAL_REVIEW",
+        "id": 33,
+        "kind": "APPROVAL_REFUSED",
+        "to_state": "AWAITING_TECHNICAL_REVIEW"
+      },
+      {
+        "actor": "codex",
+        "at": 1797117058793,
+        "detail": {
+          "decision": "APPROVE",
+          "role": "TECHNICAL"
+        },
+        "from_state": "AWAITING_TECHNICAL_REVIEW",
+        "id": 34,
+        "kind": "APPROVAL_REFUSED",
+        "to_state": "AWAITING_TECHNICAL_REVIEW"
+      },
+      {
+        "actor": "codex",
+        "at": 1797117060686,
+        "detail": {},
+        "from_state": "AWAITING_TECHNICAL_REVIEW",
+        "id": 35,
+        "kind": "TECHNICAL_APPROVE",
+        "to_state": "AWAITING_OWNER_APPROVAL"
+      },
+      {
+        "actor": "owner",
+        "at": 1797117064571,
+        "detail": {
+          "decision": "APPROVE",
+          "role": "OWNER"
+        },
+        "from_state": "AWAITING_OWNER_APPROVAL",
+        "id": 36,
+        "kind": "APPROVAL_REFUSED",
+        "to_state": "AWAITING_OWNER_APPROVAL"
+      },
+      {
+        "actor": "owner",
+        "at": 1797117469608,
+        "detail": {
+          "decision": "APPROVE",
+          "role": "OWNER"
+        },
+        "from_state": "AWAITING_OWNER_APPROVAL",
+        "id": 37,
+        "kind": "APPROVAL_REFUSED",
+        "to_state": "AWAITING_OWNER_APPROVAL"
+      },
+      {
+        "actor": "owner",
+        "at": 1797117471277,
+        "detail": {},
+        "from_state": "AWAITING_OWNER_APPROVAL",
+        "id": 38,
+        "kind": "OWNER_APPROVE",
+        "to_state": "APPROVED"
+      },
+      {
+        "actor": "runner-ca4f8f1d-26ee-473b-9b1d-e08231224720/f66f82e3-e6f1-4385-af26-81b0fccada5b",
+        "at": 1797117483826,
+        "detail": {
+          "attempt": 1,
+          "planRevision": 1,
+          "task": "promote"
+        },
+        "from_state": "APPROVED",
+        "id": 39,
+        "kind": "TASK_STARTED",
+        "to_state": "APPROVED"
+      },
+      {
+        "actor": "workflow",
+        "at": 1797117483937,
+        "detail": {},
+        "from_state": "APPROVED",
+        "id": 40,
+        "kind": "TARGET_REF_UPDATED",
+        "to_state": "APPROVED"
+      },
+      {
+        "actor": "runner-ca4f8f1d-26ee-473b-9b1d-e08231224720/f66f82e3-e6f1-4385-af26-81b0fccada5b",
+        "at": 1797117483954,
+        "detail": {
+          "attempt": 1,
+          "outcome": "SUCCEEDED",
+          "task": "promote"
+        },
+        "from_state": "APPROVED",
+        "id": 41,
+        "kind": "TASK_SUCCEEDED",
+        "to_state": "APPROVED"
+      },
+      {
+        "actor": "runner-ca4f8f1d-26ee-473b-9b1d-e08231224720/f66f82e3-e6f1-4385-af26-81b0fccada5b",
+        "at": 1797117483958,
+        "detail": {},
+        "from_state": "APPROVED",
+        "id": 42,
+        "kind": "PROMOTED",
+        "to_state": "PROMOTED"
+      },
+      {
+        "actor": "runner-ca4f8f1d-26ee-473b-9b1d-e08231224720/f66f82e3-e6f1-4385-af26-81b0fccada5b",
+        "at": 1797117483970,
+        "detail": {
+          "attempt": 1,
+          "planRevision": 1,
+          "task": "smoke"
+        },
+        "from_state": "PROMOTED",
+        "id": 43,
+        "kind": "TASK_STARTED",
+        "to_state": "PROMOTED"
+      },
+      {
+        "actor": "runner-ca4f8f1d-26ee-473b-9b1d-e08231224720/f66f82e3-e6f1-4385-af26-81b0fccada5b",
+        "at": 1797117506254,
+        "detail": {
+          "attempt": 1,
+          "outcome": "SUCCEEDED",
+          "task": "smoke"
+        },
+        "from_state": "PROMOTED",
+        "id": 44,
+        "kind": "TASK_SUCCEEDED",
+        "to_state": "PROMOTED"
+      }
+    ],
+    "planRevision": 1,
+    "promotion": {
+      "candidate_commit": "558940d5d09e29958d0551eb760dd4d5cfd0d38b",
+      "promoted_at": 1797117483940,
+      "rolled_back_at": null
+    },
+    "rollbacks": [],
+    "run": "9ae16774-69be-4a38-bbf9-c71955d6dc24",
+    "scenario": "labeled-links",
+    "state": "PROMOTED",
+    "stopRequested": false,
+    "tasks": [
+      {
+        "dependsOn": [],
+        "handler": "requirements",
+        "inputSha256": "1e6d71dbab802f50b7921cc16fff9afeb71b7a24352e838ade4c51698716ac6c",
+        "key": "requirements",
+        "kind": "requirements",
+        "outputSha256": "e5b07c352b8ccc5f8b8a9d8e5d6e9f55c1a0702752f9ff884130ddd23714a724",
+        "planRevision": 1,
+        "stage": "REQUIREMENTS",
+        "status": "SUCCEEDED",
+        "usingFallback": false
+      },
+      {
+        "dependsOn": [
+          "requirements"
+        ],
+        "handler": "baseline",
+        "inputSha256": "6d4c845cdd57b59e2b4611966f9ec15801e087edeb2266aa3bdcf01ecc411e6c",
+        "key": "baseline",
+        "kind": "baseline",
+        "outputSha256": "568772154ffd8a0eee5a96979961506c5b8b3f6fa125b78ff0312a85b1cdb7da",
+        "planRevision": 1,
+        "stage": "DESIGN",
+        "status": "SUCCEEDED",
+        "usingFallback": false
+      },
+      {
+        "dependsOn": [
+          "requirements"
+        ],
+        "handler": "design",
+        "inputSha256": "1594149f81eee4e1f62a66bea8780bf7911f60ee744f216c8d2c0ea7dae178f0",
+        "key": "design",
+        "kind": "design",
+        "outputSha256": "54ffb6e0cff5b8997fa78a63aaaffc92b60b4e806e4d864d77f4459808206893",
+        "planRevision": 1,
+        "stage": "DESIGN",
+        "status": "SUCCEEDED",
+        "usingFallback": false
+      },
+      {
+        "dependsOn": [
+          "design"
+        ],
+        "handler": "plan",
+        "inputSha256": "385d3157cc826f8f57ace00a5f4e57378fce80fce0e8776f2b626d2bcda42350",
+        "key": "plan",
+        "kind": "plan",
+        "outputSha256": "3554c0206cfbf9d325f1e28111f89434ffeb242b533915671ab63f0dabb85634",
+        "planRevision": 1,
+        "stage": "DESIGN",
+        "status": "SUCCEEDED",
+        "usingFallback": false
+      },
+      {
+        "dependsOn": [
+          "plan"
+        ],
+        "handler": "live-proposal",
+        "inputSha256": "e7dc1e376e7b3b62c1c6a63d66af8350b58164439bfccc2c0c70c1f1ae0951ba",
+        "key": "impl-storage",
+        "kind": "live-proposal",
+        "outputSha256": "2f8bb9d41f011ae9797d23bd8a78a268550d1a2aba71df423d1ef21b1243e3c1",
+        "planRevision": 1,
+        "stage": "IMPLEMENTATION",
+        "status": "SUCCEEDED",
+        "usingFallback": false
+      },
+      {
+        "dependsOn": [
+          "plan",
+          "impl-storage"
+        ],
+        "handler": "live-proposal",
+        "inputSha256": "7baa8fffec5fdfaca385cd3428697c61e2ca556c6e5cca497a3303faa12afcea",
+        "key": "impl-api",
+        "kind": "live-proposal",
+        "outputSha256": "419adedb724e7cbf281bf1ba7b4235a088c46e9ca8468f83caa0cddee9226b84",
+        "planRevision": 1,
+        "stage": "IMPLEMENTATION",
+        "status": "SUCCEEDED",
+        "usingFallback": false
+      },
+      {
+        "dependsOn": [
+          "plan",
+          "impl-api"
+        ],
+        "handler": "live-proposal",
+        "inputSha256": "ca0109245617d5b44217bb11cf1ad0f37eb4f8c196a22129d9ba927a9deebc83",
+        "key": "impl-tests",
+        "kind": "live-proposal",
+        "outputSha256": "0b84437af53d4ff9db1eaca057959a1e5b29c2d96d1f9d15487d53736df9dd9f",
+        "planRevision": 1,
+        "stage": "TESTING",
+        "status": "SUCCEEDED",
+        "usingFallback": false
+      },
+      {
+        "dependsOn": [
+          "plan",
+          "impl-api"
+        ],
+        "handler": "live-proposal",
+        "inputSha256": "3d4622bc7f265922e2fe6e5a4eba5d39a4c5d4e1a321bff959ced36d5ff1fd73",
+        "key": "impl-docs",
+        "kind": "live-proposal",
+        "outputSha256": "1467479cd4df5e000292bcb7729928b84dfaf527c1a665f06d6fd24bb0215330",
+        "planRevision": 1,
+        "stage": "DOCUMENTATION",
+        "status": "SUCCEEDED",
+        "usingFallback": false
+      },
+      {
+        "dependsOn": [
+          "impl-storage",
+          "impl-api",
+          "impl-tests",
+          "impl-docs"
+        ],
+        "handler": "integrate",
+        "inputSha256": "8e23b72f91c81d5cd2abe4d62b0be3851de8433e839de449197c119dd9c175ed",
+        "key": "integrate",
+        "kind": "integrate",
+        "outputSha256": "b9f596e2c26c1df73f1c0fbe134542c6b9bf646fe07263971c4089182da64c3d",
+        "planRevision": 1,
+        "stage": "IMPLEMENTATION",
+        "status": "SUCCEEDED",
+        "usingFallback": false
+      },
+      {
+        "dependsOn": [
+          "design",
+          "baseline",
+          "integrate"
+        ],
+        "details": {
+          "caseCount": 35,
+          "evidenceSha256": "8260eb3ce88d8410e076c5c73859cc31f6451071ee9ccc94cda2269301cc172b",
+          "patchSha256": "53bbba5854a70dfd0c911558576040de9a43cff8a2f7c860a2026b823c14ec87",
+          "stages": {
+            "admission": "passed",
+            "app": "passed",
+            "baselineBuild": "passed",
+            "build": "passed",
+            "contract": "passed",
+            "isolation": "passed",
+            "moduleTests": "passed"
+          },
+          "verdict": "verified"
+        },
+        "handler": "verify",
+        "inputSha256": "cec1ebbb2d80e48b1e5f7414d14462ad4c4d75ce8e5beb94beb00b63062246a9",
+        "key": "test",
+        "kind": "verify",
+        "outputSha256": "78c7e90aba5e35a863486844bdd9ab174bb88f22af328c61fc0fea4461a8610e",
+        "planRevision": 1,
+        "stage": "TESTING",
+        "status": "SUCCEEDED",
+        "usingFallback": false
+      },
+      {
+        "dependsOn": [
+          "test"
+        ],
+        "details": {},
+        "handler": "security-scan",
+        "inputSha256": "670db22442d6d1868cf61b58dcda374c226a60559c44743e04b7ad2b71cd4404",
+        "key": "security",
+        "kind": "security-scan",
+        "outputSha256": "de3fa039b0424997c208c6343a909141c5616223a6151976a7a725eb9f756551",
+        "planRevision": 1,
+        "stage": "TESTING",
+        "status": "SUCCEEDED",
+        "usingFallback": false
+      },
+      {
+        "dependsOn": [
+          "requirements",
+          "design",
+          "plan",
+          "integrate",
+          "test"
+        ],
+        "handler": "change-note",
+        "inputSha256": "0b9b215d28ac1c748979a7919efd3c2262679bc3e833dd644643174f4c230895",
+        "key": "docs",
+        "kind": "change-note",
+        "outputSha256": "af90b20801c88fbb7292fe142c35608d18ce6d39ebe38512795470ffd903aec8",
+        "planRevision": 1,
+        "stage": "DOCUMENTATION",
+        "status": "SUCCEEDED",
+        "usingFallback": false
+      },
+      {
+        "dependsOn": [
+          "design",
+          "baseline",
+          "test",
+          "security",
+          "docs"
+        ],
+        "details": {
+          "candidateCommit": "558940d5d09e29958d0551eb760dd4d5cfd0d38b",
+          "evidenceSha256": "bcc23f636adcd4ff995d5bfcd60ba7546da7be11cc40194299b2ada73c55b892",
+          "patchSha256": "53bbba5854a70dfd0c911558576040de9a43cff8a2f7c860a2026b823c14ec87",
+          "receiptSha256": "8260eb3ce88d8410e076c5c73859cc31f6451071ee9ccc94cda2269301cc172b"
+        },
+        "handler": "release",
+        "inputSha256": "f9306a6cddb599a531784b023e892b6b481e3ac5aee695422e85183edbb872f3",
+        "key": "release",
+        "kind": "release",
+        "outputSha256": "277f01ea4d5879e3995e25fa60dabaf1e8b160f794de1a803fc8d0bf38234cc6",
+        "planRevision": 1,
+        "stage": "RELEASE_READINESS",
+        "status": "SUCCEEDED",
+        "usingFallback": false
+      },
+      {
+        "dependsOn": [
+          "release"
+        ],
+        "handler": "promote",
+        "inputSha256": "4a4cd1eaad538b0139fe52e7e454b8735d2ac464ceb13776b579b73f11cc20d4",
+        "key": "promote",
+        "kind": "promote",
+        "outputSha256": "9ad7dbf649f8ae23f5769078cf08f795c61ff138b794828f6749211b753f6dce",
+        "planRevision": 1,
+        "stage": "RELEASE",
+        "status": "SUCCEEDED",
+        "usingFallback": false
+      },
+      {
+        "dependsOn": [
+          "promote",
+          "release"
+        ],
+        "details": {
+          "smokeSha256": "bdd9bc601eb36f598dc8ca09bddc55ab2954a5fcc66ceaec1ff48ed0845c528b"
+        },
+        "handler": "smoke",
+        "inputSha256": "9e04040b01e15c87ea780f521110cfc0108987cf6cbd5394a040cbb7c951fba8",
+        "key": "smoke",
+        "kind": "smoke",
+        "outputSha256": "7353e54de9ef5a714a7ef91c39178754bc287c8e12d0729868f1c1a7c06910c0",
+        "planRevision": 1,
+        "stage": "RELEASE",
+        "status": "SUCCEEDED",
+        "usingFallback": false
+      }
+    ]
+  }
+}

@@ -391,6 +391,8 @@
     ];
     if(Number.isInteger(checks?.caseCount)&&Number.isInteger(checks.passedCount)){
       rows.push(["Contract checks passed",checks.passedCount+" of "+checks.caseCount]);
+    }else if(Number.isInteger(checks?.caseCount)&&checks.verdict==="verified"){
+      rows.push(["Contract checks verified",checks.caseCount]);
     }
     if(attempts.length)rows.push(["Attempt records",attempts.length]);
     if(trace.rollbacks?.length)rows.push(["Rollback records",trace.rollbacks.length]);
@@ -416,12 +418,13 @@
   function showTrace(trace){
     const graph=$("graph"),events=$("events"),state=$("run-state");graph.replaceChildren();events.replaceChildren();state.replaceChildren();
     if(!trace){state.append(el("p","No persisted engine trace available."));return;}
-    const rows=[["Run",trace.run],["Actual state",trace.state],["Plan revision",trace.planRevision],["Mode",trace.demoMode?"Recorded replay / simulated approvals":trace.approvalMode||"Unspecified"]];
+    const rows=[["Run",trace.run],["Actual state",trace.state],["Plan revision",trace.planRevision],["Mode",trace.demoMode?(current?.intake?.mode==="source"?current.intake.source+" · isolated run · simulated decisions":"Recorded replay / simulated approvals"):trace.approvalMode||"Unspecified"]];
     if(trace.binding?.baseCommit)rows.push(["Persisted Git base commit",trace.binding.baseCommit]);
     facts(state,rows);
     runSummary(state,trace);
     for(const t of trace.tasks||[]){
-      const card=el("article",undefined,"task");card.append(el("strong",t.key),el("small",t.stage+" · "+(t.kind||t.handler||"")));
+      const kind=t.kind==="live-proposal"&&current?.intake.mode==="source"?current.intake.source:t.kind||t.handler||"";
+      const card=el("article",undefined,"task");card.append(el("strong",t.key),el("small",t.stage+" · "+kind));
       const s=el("span",t.status,"status");s.dataset.state=t.status;card.append(s);
       card.append(el("small","Depends on: "+((t.dependsOn||[]).join(", ")||"none")));
       if(t.details&&Object.keys(t.details).length){const d=el("details");d.append(el("summary","Engineering decision / evidence"),el("pre",safeText(t.details)));card.append(d);}
@@ -454,12 +457,15 @@
     finally{requestBusy=false;}
   }
   function show(record){
-    current=record;revisionParent=null;$("submit-intake").textContent="Start engineering run";$("revise-intake").hidden=Boolean(record.run);
+    current=record;revisionParent=null;$("submit-intake").textContent="Start engineering run";$("revise-intake").hidden=Boolean(record.run)||record.intake.mode==="source";
     const a=record.intake,t=record.trace,n=$("analysis"),g=$("governance");
     n.replaceChildren();g.replaceChildren();$("patch").hidden=true;
-    facts(n,[["Detected context",a.detected.context],["Detected clarity",a.detected.clarity],["Selected context",a.selected.context],["Selected clarity",a.selected.clarity],["Intake source",a.source],["Inventory profile",a.inventoryProfile??"Unavailable"],["Inventory scope",a.inventoryScope==="reference-only"?"Reference only":a.inventoryScope==="recorded-replay-baseline"?"Recorded replay fixture":"Unavailable"],["Inventory entries",a.inventoryCount??"Unavailable"],["Inventory SHA-256",a.inventorySha256??"Unavailable"],["Execution disposition",record.disposition],["Intake revision",record.revision||1],["Previous intake",record.previousSubmission||"None"]]);
+    facts(n,[["Detected context",a.detected.context],["Detected clarity",a.detected.clarity],["Selected context",a.selected.context],["Selected clarity",a.selected.clarity],["Intake source",a.source],["Inventory profile",a.inventoryProfile??"Unavailable"],["Inventory scope",a.inventoryScope==="reference-only"?"Reference only":a.inventoryScope==="recorded-replay-baseline"?"Recorded replay fixture":a.inventoryScope==="source-baseline"?"Stage 1 Java source":"Unavailable"],["Inventory entries",a.inventoryCount??"Unavailable"],["Inventory SHA-256",a.inventorySha256??"Unavailable"],["Execution disposition",record.disposition],["Intake revision",record.revision||1],["Previous intake",record.previousSubmission||"None"]]);
     list(n,"Rationale",a.rationale);list(n,"Clarifications",a.questions);list(n,"Risks",a.risks);list(n,"Execution blockers",a.blockers);
-    if(a.admitted===false)n.append(el("p","Intake was refused. The inventory describes the fixture inspected during analysis."));
+    if(a.mode==="source"){
+      n.append(button("Open source brief",()=>sourceRequest({action:"read",id:record.id})));
+      if(!a.admitted)n.append(el("p","Waiting for scope and confirmation. No implementation started."));
+    }else if(a.admitted===false)n.append(el("p","Intake was refused. The inventory describes the fixture inspected during analysis."));
     if(a.evidence?.length){
       const details=el("details");details.append(el("summary","Matched files (subset of inventory)"),el("pre",safeText(a.evidence)));n.append(details);
     }
@@ -467,6 +473,11 @@
     $("refresh-run").disabled=false;$("inspect-patch").disabled=!(t&&t.binding&&t.binding.patchSha256);
     $("export-run").hidden=false;
     showTrace(t);
+    if(record.superseded){
+      g.append(el("p","This revision is closed. Previous decisions cannot authorize the replacement."),
+        button("Open replacement brief",()=>sourceRequest({action:"read",id:record.superseded})));
+      return;
+    }
     if(record.stateReadUnavailable)g.append(el("p","State read unavailable. No success inferred."));
     if(record.journalIncomplete)g.append(el("p","A workspace command journal entry has no recorded completion."));
     if(record.commandActive){
@@ -482,7 +493,18 @@
     if(t.state==="AWAITING_CLARIFICATION" || a.profile==="ambiguous-safer-links"&&["AWAITING_TECHNICAL_REVIEW","AWAITING_OWNER_APPROVAL","APPROVED"].includes(t.state)){
       g.append(el("h3","Clarify / revise scope"),button("Destination policy only",()=>action("clarify",{answer:"policy-only"})),button("Policy and expiration",()=>action("clarify",{answer:"policy-and-expiry"})));
     }
-    if(t.demoMode&&["AWAITING_TECHNICAL_REVIEW","AWAITING_OWNER_APPROVAL"].includes(t.state)&&t.binding){
+    if(t.demoMode&&a.mode==="source"&&["AWAITING_TECHNICAL_REVIEW","AWAITING_OWNER_APPROVAL"].includes(t.state)&&t.binding){
+      const seen={...t.binding},role=t.state==="AWAITING_TECHNICAL_REVIEW"?"technical":"owner";
+      g.append(el("h3",role==="technical"?"Technical review":"Owner review"),
+        el("p","Compare the brief, patch and tests. These decisions are simulated. The general contract checks compatibility only."),
+        el("pre",safeText(seen)));
+      for(const decision of ["approve","reject"]){
+        const label=(decision==="approve"?"Approve":"Reject")+" as "+role;
+        g.append(button(label,()=>{
+          if(confirm(label+" for this isolated candidate?"))action("approve",{role,decision,binding:seen});
+        }));
+      }
+    }else if(t.demoMode&&["AWAITING_TECHNICAL_REVIEW","AWAITING_OWNER_APPROVAL"].includes(t.state)&&t.binding){
       const seen=JSON.parse(JSON.stringify(t.binding));
       g.append(el("h3","Replay decision"),el("pre",safeText(seen)));
       for(const decision of ["approve","reject"]){
@@ -519,7 +541,10 @@
     if(!data.submissions.length)n.append(el("p","No submissions yet."));
     for(const item of data.submissions){const p=el("div",undefined,"item");p.append(el("span",(item.profile||"Unmatched requirement")+" · "+item.disposition+" · "+item.createdAt),button("Inspect",async()=>{
       const ticket=beginSelection();
-      try{const record=await api("/api/workspace/"+item.id);if(!invalidated&&ticket===selection)show(record);}
+      try{const record=await api("/api/workspace/"+item.id);if(!invalidated&&ticket===selection){
+        show(record);
+        if(record.intake.mode==="source"&&!record.superseded)await sourceRequest({action:"read",id:item.id});
+      }}
       catch(e){if(!invalidated&&ticket===selection)message("workspace-status",e.message,true);}
       finally{if(ticket===selection)pendingSelection=false;}
     }));n.append(p);}
@@ -592,7 +617,7 @@
         throw Error("Could not confirm the current Workshop. Refresh and try again.");
       }
       const prompt="Restore launch state for "+account.username+"?"+(account.role==="admin"?
-        " New links will use 60 minutes and 1,024 slots. This removes custom rules, resumes paused links and clears click limits for all users.":"")+"\n\n"+
+        " New links will use 60 minutes and 1,024 slots. This removes custom rules, including any trial rule. This resumes paused links and clears click limits and pause controls for all users. Previously blocked links may work again.":"")+"\n\n"+
         "This archives all personal proposals ("+proposals+") and replay submissions ("+runs+") for this account. "+
         "They will leave your active lists. Unsaved edits will be lost.\n\n"+
         "Existing links keep their deadlines. Accounts and evidence stay unchanged.";
@@ -628,7 +653,7 @@
     $("local-examples").hidden=ai;
     $("proposal-text").placeholder=ai?"What should happen when someone creates or opens a link?":"Set link lifetime to 15 minutes.";
     message("method-hint",ai?
-      "Describe what you want in your own words. Generate & test asks Claude once. Review the assumptions and examples before applying.":
+      "Describe what you want in your own words. Generate & test asks Claude once. Answer open questions before implementation.":
       mode.value==="personal"?
       "The offline planner uses templates. Try one rule below, adjust a click limit (1–100,000), or set lifetime (1–1,440 minutes) and storage (1–2,048 links).":
       "Choose a lifetime of 1–1,440 minutes, a limit of 1–2,048 links, or both.");
@@ -748,6 +773,9 @@
       controls.append(edit);
     }else if(p?.status==="clarification"&&q){
       node.append(el("p","The offline planner needs a complete request. Use a rule example or specify a lifetime or storage limit.","muted"));
+      if(sourceCaps)node.append(button("Explore this as a code change",()=>sourceRequest({
+        action:"interpret",request:row.requirement,mode:sourceCaps.modelAvailable?"local":"guidance"
+      })));
       const label=el("label","What should the revised requirement say?"),answer=el("input");
       answer.maxLength=400;answer.placeholder="Set link lifetime to 30 minutes.";label.append(answer);node.append(label);
       controls.append(button("Update requirement",()=>{
@@ -760,11 +788,18 @@
     }else if(p?.status==="unchanged"){
       node.append(el("p",rules?"These rules are already active. Nothing to apply.":"These settings are already active."));controls.append(edit);
     }else if(q&&["proposed","rules"].includes(p?.status)&&account.role==="admin"){
-      const info=el("p",rules?
-        "If checks pass, this rule replaces any active custom rules for everyone’s new links. Existing links stay unchanged. No AI request or charge.":
-        "We’ll compile the Java change and test expiration, capacity, redirects and safety. Existing links keep their deadlines.",rules?"approval-info":"muted");
+      const impact=rules?"This replaces any active custom rules for everyone’s new links.":
+        "This sets the shared defaults for everyone’s new links to "+lifetime(p.policy.minutes)+" and "+capacity(p.policy.capacity)+".";
+      const info=el("p","Passing checks apply the change immediately. "+impact+
+        " Existing links stay unchanged. No model request or charge.","approval-info");
       info.id="approval-info";node.append(info);
-      const approve=button("Approve & run",()=>saveProposal({...target,action:"run",digest:q.digest}));
+      const approve=button("Approve & run",()=>{
+        if(!confirm("Run revision "+row.revision+" and apply it if checks pass?\n\n"+impact+" Existing links stay unchanged.")){
+          message("proposal-status","Canceled. No checks ran and no change was applied.");
+          return;
+        }
+        saveProposal({...target,action:"run",digest:q.digest});
+      });
       approve.setAttribute("aria-describedby",info.id);
       approve.id="approve-run";approve.disabled=Boolean($("proposal-text").value.trim());
       approve.className="primary";controls.append(approve,edit);
@@ -889,26 +924,40 @@
         examples.push(path+" → "+values);
       }
       list(node,"Observed on disposable links",examples);
-      node.append(el("p","Applies to everyone’s new links. Existing links stay unchanged. No further model charge.","muted"));
-      const apply=button("Apply to shortener",()=>decide("apply-live"));
+      const impact="This replaces any active custom rules for everyone’s new links. Existing links stay unchanged. No further model charge.";
+      node.append(el("p",impact,"approval-info"));
+      const apply=button("Apply to shortener",()=>{
+        const warning=probe.status==="confirmation"?"Tests covered only part of the request. ":"";
+        if(!confirm("Apply tested revision "+row.revision+" to the shared shortener?\n\n"+warning+impact)){
+          message("proposal-status","Canceled. This revision is still available for review.");
+          return;
+        }
+        decide("apply-live");
+      });
       apply.className="primary";apply.id="apply-live";
       const refuse=button("Reject",()=>decide("reject-live"));refuse.id="reject-live";
       controls.append(apply,refuse,link("See test results","#results"),edit);
     }else if(row.releaseReady===false){
       node.append(el("p","The shortener changed after testing. Review a new revision before applying."));
       controls.append(edit);
-    }else if(plan?.status==="clarification" && row.criteria.length>1){
-      node.append(el("p","Claude could not resolve this request after your answer. Nothing changed. Edit the goal to try a different approach."));
-      controls.append(edit);
     }else if(plan?.status==="clarification"){
-      list(node,"One decision needed",plan.questions.slice(0,1));
-      const label=el("label","Your answer"),answer=el("textarea");
-      answer.maxLength=400;answer.rows=2;label.append(answer);node.append(label);
-      node.append(el("p","Answer once. Claude will choose the remaining details. You can review the cost before sending the revision.","muted"));
-      controls.append(button("Update requirement",()=>{
-        if(!answer.value.trim()){answer.focus();return;}
-        saveProposal({...target,action:"clarify",digest:row.evidenceDigest,answer:answer.value.trim()});
-      }),edit);
+      node.append(el("h3","Clarify before implementation"));
+      if(row.revision>=5 || row.criteria.length+plan.questions.length>9 || plan.questions.length>4 || plan.questions.some(q=>q.length>396)){
+        node.append(el("p","There are still open decisions. Edit the request with the answers before continuing. Nothing has changed."));
+        controls.append(edit);
+      }else{
+        const fields=plan.questions.map(question=>{
+          const label=el("label",question),answer=el("textarea");
+          answer.maxLength=Math.max(1,397-question.length);answer.rows=2;
+          label.append(answer);node.append(label);return answer;
+        });
+        node.append(el("p","Answer every question. Saving creates a new revision. Only you can authorize another request.","muted"));
+        controls.append(button("Update requirement",()=>{
+          const missing=fields.find(a=>!a.value.trim());
+          if(missing){missing.focus();return;}
+          saveProposal({...target,action:"clarify",digest:row.evidenceDigest,answer:fields.map(a=>a.value.trim())});
+        }),edit);
+      }
     }else if(e){
       node.append(el("p",plan?.status==="unsupported"?"This request falls outside the supported link rules. Nothing changed.":
         e.verified?"Verified earlier. This revision is not active.":"This revision did not pass verification. Nothing changed."));
@@ -1114,6 +1163,128 @@
     message("proposal-status",different?"Select "+needed+" to approve this saved draft, or submit a new requirement.":
       approve.disabled?"Submit the new draft or clear it to approve the displayed request.":"");
   }
+  let sourceCaps=null, sourceBusy=false;
+  async function setupSource(){
+    try{
+      sourceCaps=await api("/api/source",{action:"capabilities"});
+      if(invalidated)return;
+      $("source-entry").hidden=false;
+      $("source-help").textContent=(sourceCaps.modelAvailable?
+        "Code changes use a local model. It receives the request, answers and sample project. ":
+        "Code changes start with guided questions. Local AI is offline. ")+
+        "The password example uses recorded code. "+(sourceCaps.engineAvailable?
+        "The worker verifies confirmed changes in isolation.":"You can inspect the plan here. The execution worker is offline.");
+    }catch{message("proposal-status","Source planning is unavailable in this session.",true);}
+  }
+  function startSource(sample){
+    if(!sourceCaps||sourceBusy)return;
+    const field=$("proposal-text");
+    if(!sample&&!field.value.trim()){field.focus();field.reportValidity();return;}
+    const request=sample?sourceCaps.example:field.value.trim();
+    if(request.length>2000){message("proposal-status","Keep a source request within 2,000 characters.",true);return;}
+    sourceRequest({action:"interpret",request,mode:sample?"example":sourceCaps.modelAvailable?"local":"guidance"});
+  }
+  async function openSourceRun(id){
+    const ticket=beginSelection();
+    try{
+      const record=await api("/api/workspace/"+id);
+      if(invalidated||ticket!==selection)return;
+      $("recordings").open=true;$("replays").open=true;
+      show(record);$("execution").scrollIntoView();
+    }catch(e){message("source-status",e.message,true);}
+    finally{if(ticket===selection)pendingSelection=false;}
+  }
+  async function sourceRequest(data){
+    if(sourceBusy||invalidated||restoring)return;
+    sourceBusy=true;
+    const panel=$("source-review"),detail=$("source-detail");
+    panel.hidden=false;detail.inert=true;panel.setAttribute("aria-busy","true");
+    message("source-status",data.action==="confirm"?"Preparing the confirmed plan…":"Checking the request…");
+    panel.focus();
+    try{
+      const draft=await api("/api/source",data);
+      if(invalidated)return;
+      detail.replaceChildren();renderSource(draft);
+      if(data.action==="revise"&&current?.id===data.id)await refresh();
+      if(data.action!=="read")await history();
+    }catch(e){message("source-status",e.message,true);}
+    finally{sourceBusy=false;detail.inert=false;panel.removeAttribute("aria-busy");}
+  }
+  function renderSource(draft){
+    const box=$("source-detail"),b=draft.brief;
+    const token={id:draft.id,revision:draft.revision,digest:draft.digest};
+    const saved=b.mode==="example",local=b.mode==="local";
+    const method=saved?"Recorded example · no AI request":local?"Local AI · "+b.model:"Guided questions · no AI request";
+    message("source-status",method+" · revision "+draft.revision);
+    $("source-heading").textContent=draft.state==="clarifying"?"Clarify before implementation":
+      draft.plan?"Source plan and verification":"Review the interpreted request";
+    box.append(el("h3",b.request));
+    if(b.summary!==b.request)box.append(el("p",b.summary));
+    if(b.decisions.length)facts(box,b.decisions.map(d=>[d.question,d.answer]));
+    if(draft.state==="superseded"){
+      box.append(el("p","This scope has been replaced. Its decisions cannot authorize another change."));return;
+    }
+    if(draft.state==="clarifying"){
+      const form=el("form");
+      form.append(el("p","Answer each open question. Describe policies only. Never enter a password or private information."));
+      const fields=b.questions.map(q=>{
+        const label=el("label",q.question),input=el(q.choices.length?"select":"textarea");
+        if(q.choices.length){
+          input.append(new Option("Choose an answer",""));
+          for(const choice of q.choices)input.append(new Option(choice,choice));
+        }else{input.maxLength=400;input.rows=2;}
+        input.required=true;label.append(input);form.append(label);return input;
+      });
+      const next=el("button",local?"Send answers to local AI":"Review answers");next.type="submit";
+      form.append(next);
+      form.onsubmit=event=>{
+        event.preventDefault();
+        if(fields.some(f=>!f.value.trim())){message("source-status","Complete every answer before continuing.",true);return;}
+        sourceRequest({...token,action:"answer",answers:fields.map(f=>f.value.trim())});
+      };
+      box.append(form);
+    }else if(draft.state==="needs-contract"){
+      box.append(el("p","Those decisions require different acceptance tests. Implementation is paused. The recorded password example covers optional protection, hidden destinations, one redirect and five attempts per minute."));
+    }else if(draft.state==="needs-model"){
+      box.append(el("p","The answers are saved. A local model must interpret this request before implementation. You can explore the recorded example separately."),
+        button("Start the recorded password example",()=>startSource(true)));
+    }else if(draft.state==="submission-pending"){
+      box.append(el("p","The worker did not confirm submission. Check the run history before retrying."));
+    }else{
+      list(box,"Requested outcomes",b.criteria);
+      if(b.contract)box.append(el("h3","Acceptance checks"),el("pre",b.contract));
+      if(draft.state==="awaiting-confirmation"){
+        box.append(el("p","Confirm only if these decisions describe what you want. "+(draft.engineAvailable?
+          "The worker will run tests and stop for separate simulated reviews.":"Only a plan will be available on this host.")),
+          button(saved?"Confirm and load recorded plan":"Confirm and generate with local AI",()=>sourceRequest({...token,action:"confirm"})));
+      }
+    }
+    if(draft.plan){
+      list(box,"Impact",draft.plan.impact);
+      const tasks=el("ol");
+      for(const t of draft.plan.tasks){
+        const item=el("li");
+        item.append(el("strong",t.title),el("p",t.id+" · "+(t.dependsOn.length?"after "+t.dependsOn.join(", "):"can start independently")),
+          expandable("Files",el("pre",t.targetPaths.join("\n"))));
+        tasks.append(item);
+      }
+      box.append(el("h3","Implementation tasks"),tasks);
+      if(draft.run)box.append(button("Inspect execution and review gates",()=>openSourceRun(draft.id)));
+      else box.append(el("p","Plan only. No verification, approval or promotion has run."));
+    }
+    const edit=el("textarea");edit.rows=3;edit.maxLength=2000;edit.value=b.request;
+    const changes=el("div"),label=el("label","Revised request");
+    label.append(edit);changes.append(label,el("p","Revising retires this submission and its decisions. You will be asked to confirm the new scope."),
+      button("Revise request or answers",()=>{
+        if(!edit.value.trim())return;
+        const request=edit.value.trim();
+        if(saved&&request!==b.request){
+          message("source-status","The recorded example has fixed wording. Use Plan a code change for a different request.",true);return;
+        }
+        sourceRequest({...token,action:"revise",mode:b.mode,request});
+      }));
+    box.append(expandable("Change this scope",changes));
+  }
   if($("proposal-form")){
     $("stop-reviewer-ai").onclick=async event=>{
       const control=event.currentTarget;
@@ -1137,6 +1308,44 @@
         control.disabled=false;
       }
     };
+    $("tour-source").onclick=async()=>{
+      const panel=$("tour-source-results");
+      panel.textContent="Reading recorded checks…";
+      try{
+        const records=await api("/api/evidence/source");
+        panel.replaceChildren(el("p","The first run used fresh model output. The two earlier runs used recorded or simulated proposals and simulated decisions. Viewing results never calls a model or changes a link."));
+        for(const record of records){
+          const area=el("div");
+          area.append(el("h3",record.request),el("p",record.method));
+          if(record.criteria){
+            const list=el("ol");
+            for(const criterion of record.criteria)list.append(el("li",criterion));
+            area.append(el("p",record.scope),expandable("Acceptance criteria",list));
+            area.append(el("p","Outcome · "+record.trace.state.replaceAll("_"," ").toLowerCase()));
+            for(const note of record.limitations)area.append(el("p",note));
+          }
+          facts(area,record.answers);
+          runSummary(area,record.trace);
+          const steps=el("ol");
+          for(const t of record.trace.tasks){
+            const row=el("li");
+            row.append(el("strong",t.key),document.createTextNode(" · "+t.status+(t.dependsOn.length?" · after "+t.dependsOn.join(", "):"")));
+            steps.append(row);
+          }
+          area.append(expandable("Task dependencies",steps),expandable("Evidence and decision bindings",el("pre",safeText(record.trace.binding))));
+          panel.append(area);
+        }
+      }catch{panel.textContent="Recorded source checks unavailable on this build.";}
+    };
+    $("tour-revision").onclick=async()=>{
+      $("recordings").open=true;$("replays").open=true;
+      await exploreRevision();$("replan-demo").scrollIntoView();
+    };
+    $("tour-runs").onclick=()=>{
+      $("recordings").open=true;$("shared-evidence").click();$("shared-runs").scrollIntoView();
+    };
+    $("source-start").onclick=()=>startSource(false);
+    $("source-example").onclick=()=>startSource(true);
     $("proposal-text").addEventListener("input",markDraft);
     for(const hint of document.querySelectorAll("[data-example]")){
       hint.onclick=()=>{$("proposal-text").value=hint.dataset.example;markDraft();$("proposal-text").focus();};
@@ -1147,6 +1356,10 @@
     $("proposal-mode").addEventListener("change",()=>{proposalMethod();markDraft();});
     $("proposal-form").addEventListener("submit",event=>{
       event.preventDefault();
+      if(!editing&&account?.role==="admin"&&/\b(?:passwords?|passphrases?|passcodes?)\b/i.test($("proposal-text").value)){
+        if(!sourceCaps){message("proposal-status","Source planning is unavailable. Try again when the workspace is ready.",true);return;}
+        startSource(false);return;
+      }
       const target=editing?{action:"revise",id:editing.id,revision:editing.revision}:{action:"create"};
       const mode=editing?proposalMode(editing):$("proposal-mode").value;
       saveProposal({...target,mode,requirement:$("proposal-text").value});
@@ -1220,6 +1433,7 @@
     if(protectedPage)document.querySelector("main").hidden=false;
     if($("intake")){
       loadProposals();
+      if(account?.role==="admin")void setupSource();
       const data=await api("/api/examples"),s=$("examples");for(const example of data.examples){const option=el("option",example.profile);option.value=example.requirement;s.append(option);}s.addEventListener("change",()=>{$("requirement").value=s.value;$("context").value="auto";$("clarity").value="auto";$("mode").value="replay";});await history();
       if(location.pathname==="/history"){
         if(location.hash==="#replan-demo")await exploreRevision();

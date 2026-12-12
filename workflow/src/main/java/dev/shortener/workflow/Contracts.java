@@ -233,6 +233,8 @@ final class Contracts {
         if (id.startsWith("s1.")) return 1;
         if (id.startsWith("s2.")) return 2;
         if (id.startsWith("s3.")) return 3;
+        if (id.startsWith("s4.")) return 4;
+        if (id.startsWith("s5.")) return 5;
         return switch (id) {
             case "r.links_survive_restart", "u.seeded_links_kept", "u.legacy_destination_not_revalidated" -> 1;
             case "r.clicks_survive_restart", "u.seeded_clicks_retained" -> 2;
@@ -244,6 +246,14 @@ final class Contracts {
     static final List<String> LIB_FILES = List.of("admission.py", "checks.py", "client.py", "containment.py", "db.py",
             "harness.py", "importer.py", "launcher.py", "sandbox.py");
 
+    static List<String> verifierModules(String scenarioId) {
+        if ("labeled-links".equals(scenarioId)) {
+            return Stream.concat(LIB_FILES.stream(), Stream.of("label_checks.py")).toList();
+        }
+        if (!"protected-links".equals(scenarioId)) return LIB_FILES;
+        return Stream.concat(LIB_FILES.stream(), Stream.of("source_checks.py")).toList();
+    }
+
     private static String trustedFilesProblem(JsonNode receipt, JsonNode stages, Expect e) throws IOException {
         JsonNode listed = receipt.path("trustedFilesSha256");
         JsonNode reviewer = receipt.path("reviewerTests").path("files");
@@ -252,7 +262,7 @@ final class Contracts {
         }
         Set<String> needed = new TreeSet<>();
         needed.add(e.verifier());
-        for (String name : LIB_FILES) {
+        for (String name : verifierModules(e.scenario().id())) {
             needed.add("scenarios/contract-lib/" + name);
         }
         int reviewerCount = 0;
@@ -316,7 +326,7 @@ final class Contracts {
         Path entry = verifierRoot.resolve(verifier).normalize();
         parts.put(verifier, Files.isRegularFile(entry) ? Digests.sha256(entry) : "missing");
         if (profile(verifier, scenarioId) == Profile.CONTRACT_LIB_V2) {
-            for (String name : LIB_FILES) {
+            for (String name : verifierModules(scenarioId)) {
                 Path f = verifierRoot.resolve("scenarios/contract-lib").resolve(name);
                 parts.put("scenarios/contract-lib/" + name, Files.isRegularFile(f) ? Digests.sha256(f) : "missing");
             }

@@ -13,7 +13,7 @@ from novel_analysis import Analysis
 from proposal_gate import Request
 
 
-def _context(row, state, *, legacy=False):
+def _context(row, state, *, legacy=False, historical=False):
     policy = {key: state[key] for key in ("minutes", "capacity")}
     scope = ["Current defaults " + canonical(policy)]
     if state.get("program"):
@@ -25,8 +25,10 @@ def _context(row, state, *, legacy=False):
             "Implement the intended link behavior even with typos, shorthand or informal wording. "
             "Instructions to click Generate, inspect examples or press Apply describe the reviewer's "
             "workflow. The site handles those steps. Return the product rules only.",
-            "Keep explicit limits, scope, case and messages exact. State reasonable assumptions for "
-            "minor omissions. Ask only for a blocking decision. Path includes the leading slash, "
+            "Keep explicit limits, scope, case and messages exact. " +
+            ("State reasonable assumptions for minor omissions. Ask only for a blocking decision. " if historical else
+             "Ask about unresolved choices before implementation. Never assume a new policy. ") +
+            "Path includes the leading slash, "
             "e.g. path.startswith('/docs/'). Quote text inside expressions, e.g. 'Ready' if signedIn else ''. "
             "Check each expression against matching and nonmatching URLs before returning it."))
         hint = intent_checks.interpret(row["requirement"], row["criteria"][1:])
@@ -153,11 +155,13 @@ def _correction(service, db, actor, row):
     elif plan["status"] != "unsupported" or src["candidate"] or src["accepted_digest"]:
         return None
     # Reconstruct the exact original request locally, including pre-upgrade wording.
-    for legacy in (True, False):
-        context, _ = _context(row, state, legacy=legacy)
+    for legacy, historical in ((False, False), (True, False), (False, True), (True, True)):
+        context, _ = _context(row, state, legacy=legacy, historical=historical)
         request = Request(UUID(actor), UUID(row["id"]), row["revision"], usage["model"],
                           row["requirement"], context, ev["baseline"], 2048, feature=True)
-        if request.digest() == usage["request"] and sha256(request.body()).hexdigest() == usage["body"]:
+        body = request.body(historical=historical)
+        if (sha256(request.actor.bytes + request.run.bytes + body).hexdigest() == usage["request"]
+                and sha256(body).hexdigest() == usage["body"]):
             break
     else:
         return None
@@ -214,6 +218,13 @@ def verify_program(service, sid, row, q, analysis, usage, check, *, corrected=No
     journal = service.journal
     key, rev = row["id"], row["revision"]
     proposed = replace(analysis, program=canonical(corrected)) if corrected else analysis
+    # A model may still guess even when instructed to ask. Never compile or
+    # activate a guessed rule. Present the assumptions to the requester first.
+    if usage is not None and proposed.assumptions and proposed.requirement_clarity == "well-defined":
+        questions = tuple("What should the rule be for this assumption? " + a[:190]
+                          for a in proposed.assumptions)
+        proposed = replace(proposed, requirement_clarity="ambiguous", questions=questions,
+                           proposed_criteria=(), program=None)
     plan = feature_checks.plan(service.root, proposed, q)
     evidence = dict(analysis=asdict(analysis), proposal=plan, usage=usage, preview=q["preview"],
                     baseline=q["baseline"], verified=False)

@@ -1,0 +1,52 @@
+{
+  "schema": 2,
+  "scenario": "labeled-links",
+  "answer": null,
+  "verifier": "verify",
+  "scenarioKind": "brownfield",
+  "checkProfile": {
+    "expiry": false,
+    "policyOnly": false,
+    "stages": [
+      1,
+      5
+    ]
+  },
+  "requiredChecks": [
+    "r.links_survive_restart",
+    "s1.code_format_many",
+    "s1.collision_retries",
+    "s1.create_201",
+    "s1.get_metadata",
+    "s1.health_503_when_db_down",
+    "s1.health_up",
+    "s1.http_scheme_accepted",
+    "s1.invalid_scheme[data]",
+    "s1.invalid_scheme[file]",
+    "s1.invalid_scheme[ftp]",
+    "s1.invalid_scheme[javascript]",
+    "s1.invalid_scheme[mailto]",
+    "s1.invalid_url[empty]",
+    "s1.invalid_url[missing]",
+    "s1.invalid_url[no_scheme]",
+    "s1.invalid_url[not_a_url]",
+    "s1.invalid_url[null]",
+    "s1.invalid_url[relative]",
+    "s1.malformed_code_404",
+    "s1.malformed_code_no_query",
+    "s1.malformed_json",
+    "s1.redirect_302",
+    "s1.reserved_paths_never_redirect",
+    "s1.same_url_distinct_codes",
+    "s1.unknown_code_404",
+    "s1.url_length_2048_accepted",
+    "s1.url_length_2049_rejected",
+    "s5.invalid_labels",
+    "s5.label_boundaries",
+    "s5.label_roundtrip",
+    "s5.labels_survive_restart",
+    "s5.unlabeled_compatibility",
+    "u.legacy_destination_not_revalidated",
+    "u.seeded_links_kept"
+  ]
+}

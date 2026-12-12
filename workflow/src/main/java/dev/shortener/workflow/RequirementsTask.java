@@ -1,5 +1,6 @@
 package dev.shortener.workflow;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -30,6 +31,21 @@ class RequirementsTask implements TaskHandler {
                 .map(l -> ReplayProposalTask.printable(l, 300)).limit(50).toList();
         Map<String, Object> out = RunStore.map("fixture", fixture, "requirementSha256", ctx.run().requirementSha256(),
                 "acceptance", acceptance);
+        if (ctx.scenario().generated()) {
+            Scenario s = ctx.scenario();
+            Path brief = s.defaultReplay().resolve("brief.json");
+            if (!Files.isRegularFile(brief) || !Digests.sha256(brief).equals(s.sourceDigest("briefSha256"))) {
+                return new TaskOutcome.Failed("Confirmed source brief changed or missing");
+            }
+            JsonNode input = Contracts.readEvidence(Files.readAllBytes(brief));
+            out.put("analysisSha256", s.sourceDigest("briefSha256"));
+            out.put("analysisSource", s.sourceDigest("origin"));
+            out.put("submittedRequest", input.path("request").asText());
+            out.put("resolvedDecisions", input.path("decisions"));
+            out.put("normalizedProblem", input.path("summary").asText());
+            out.put("engineeringContext", s.kind());
+            out.put("requirementClarity", "confirmed");
+        }
         String request = ctx.scenario().submittedRequest();
         if (request != null) {
             out.put("submittedRequest", request);

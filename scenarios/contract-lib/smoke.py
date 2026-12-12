@@ -74,11 +74,17 @@ def main(argv):
     restore = None
     try:
         with tempfile.TemporaryDirectory(prefix="smoke-trusted-") as snapshot:
-            for name in LIB_FILES:
+            extensions = {"protected-links": ("source_checks.py",), "labeled-links": ("label_checks.py",)}
+            modules = LIB_FILES + extensions.get(scenario, ())
+            for name in modules:
                 (Path(snapshot) / name).write_bytes((HERE.parent / name).read_bytes())
             sys.path.insert(0, snapshot)
             import checks
             import harness
+            if scenario == "protected-links":
+                import source_checks  # Registers the protected redirect check.
+            if scenario == "labeled-links":
+                import label_checks  # Registers the independent label round trip.
             # The verifier's own interrupt handling: SIGALRM (budget), SIGTERM and SIGINT
             # raise harness.Interrupted from any blocking call, so smoke.json is always
             # written and every sandbox (and the cgroup) is killed on the way out.

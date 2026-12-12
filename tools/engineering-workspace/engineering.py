@@ -228,11 +228,16 @@ class Engineering:
             if action == "run-live":
                 return reviewer_ai.run(self, sid, row, data)
             require(action == "clarify" and row["evidence"] and row["evidenceDigest"] == data["digest"])
-            # One essential answer per AI draft. Further paid clarification loops
-            # cannot resolve an unsupported feature. A deliberate edit starts over.
-            require(row["evidence"]["proposal"]["status"] == "clarification"
-                    and len(row["criteria"]) == 1)
-            g.revise(sid, key, rev, row["requirement"], (*row["criteria"], data["answer"]), "personal")
+            # Every answer set creates a new quoted revision. Never auto-dispatch.
+            proposal = row["evidence"]["proposal"]
+            require(proposal["status"] == "clarification" and rev < 5)
+            questions = proposal["questions"]
+            answers = [data["answer"]] if type(data["answer"]) is str else data["answer"]
+            require(type(answers) is list and 1 <= len(questions) == len(answers) <= 4
+                    and all(type(a) is str and a.strip() for a in answers))
+            additions = [f"{q} — {a.strip()}" for q, a in zip(questions, answers)]
+            require(all(len(a) <= 400 for a in additions) and len(additions) + len(row["criteria"]) <= 9)
+            g.revise(sid, key, rev, row["requirement"], (*row["criteria"], *additions), "personal")
             return self.view(sid, key)
         require(action != "run-live")
         if action == "assign":

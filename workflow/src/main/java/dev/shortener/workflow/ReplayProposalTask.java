@@ -26,6 +26,10 @@ class ReplayProposalTask implements TaskHandler {
 
     @Override
     public TaskOutcome run(TaskContext ctx) throws Exception {
+        return load(ctx, "replay");
+    }
+
+    static TaskOutcome load(TaskContext ctx, String origin) throws Exception {
         JsonNode p = TaskGraph.effectiveParams(ctx.params());
         Path source = Path.of(p.path("fixture").asText());
         boolean overridden = ctx.params().path("override").has("fixture");
@@ -39,7 +43,7 @@ class ReplayProposalTask implements TaskHandler {
                     + "; re-plan to pick it up");
         }
         TestHooks.pause(ctx, "slow-proposals");
-        return bind(ctx, bytes, "replay", source.toString());
+        return bind(ctx, bytes, origin, source.toString());
     }
 
     /** Checks a proposal and binds a private copy. Shared with the live handler. */

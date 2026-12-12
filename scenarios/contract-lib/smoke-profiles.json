@@ -2,6 +2,9 @@
   "core": {"smoke.create": 0, "smoke.read": 0, "smoke.redirect": 0},
   "profiles": {
     "greenfield-shortener-core": {"": {}},
+    "source-change": {"": {}},
+    "labeled-links": {"": {"s5.label_roundtrip": 5}},
+    "protected-links": {"": {"s4.guarded_redirect": 4}},
     "brownfield-click-analytics": {"": {"s2.clicks_counted": 2}},
     "ambiguous-safer-links": {
       "policy-only": {"s3.redirect_loop[http://sho.rt/abc]": 3, "s3.declined_expiry_absent": 3},

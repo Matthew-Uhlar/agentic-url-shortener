@@ -1,0 +1,17 @@
+{
+  "id": "protected-links",
+  "kind": "brownfield",
+  "requirement": "requirement.md",
+  "worker": "source-agent",
+  "baseline": "../brownfield-click-analytics/baseline",
+  "verifier": "scenarios/protected-links/contract/verify",
+  "targetPaths": [
+    "shortener/src/**",
+    "docs/shortener/README.md"
+  ],
+  "smoke": "scenarios/contract-lib/smoke.py",
+  "proposal": {
+    "replay": "changes",
+    "generated": true
+  }
+}

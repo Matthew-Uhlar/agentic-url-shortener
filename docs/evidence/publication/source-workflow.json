@@ -1,0 +1,473 @@
+[
+  {
+    "request": "Add password-protected short links.",
+    "method": "Recorded Codex proposal. The independent verifier covered protected access, password storage, attempts, restart and compatibility.",
+    "answers": [
+      [
+        "Scope",
+        "Optional for new links only"
+      ],
+      [
+        "Visibility",
+        "Hide both destination and metadata"
+      ],
+      [
+        "Unlock",
+        "One redirect per successful password"
+      ],
+      [
+        "Limits",
+        "12–128 characters and five attempts per link per minute"
+      ]
+    ],
+    "trace": {
+      "run": "d96fc000-bb68-41f4-99b4-85205d0c742a",
+      "scenario": "protected-links",
+      "state": "PROMOTED",
+      "planRevision": 1,
+      "demoMode": true,
+      "binding": {
+        "planRevision": 1,
+        "baseCommit": "751d6f6d22340017f5fd2b1935c42c80f7c70cff",
+        "requirementSha256": "b2d8b012a2a771ce088016f013d8c916934a9ed8f567dad0671b36f524cdcb76",
+        "patchSha256": "ba52b2d2a2008efeaa6327e8272682da4ff733393902fa8761f7b62c8d45f633",
+        "candidateSha256": "1bb58a780963d86345c232def6816109d6c59194db7d377b75d03ce141e09aa2",
+        "evidenceSha256": "33af8a417921fd0deb3f010d68414a25a7d81b0867f97c11991e985648c34b44",
+        "candidateCommit": "6d7583bb13240bac10e54660f440e3169a70e5b7",
+        "briefSha256": "8ab8df91a9efd6d8c68b71b35ff9e10b6505133a19adefb8a23cd34079ef919c",
+        "sourceSubmission": "feb3866e-12bb-4b0e-a585-aa02ef8a6866"
+      },
+      "promotion": {
+        "candidate_commit": "6d7583bb13240bac10e54660f440e3169a70e5b7",
+        "promoted_at": 1797115894694,
+        "rolled_back_at": null
+      },
+      "approvals": [
+        {
+          "role": "TECHNICAL",
+          "decision": "APPROVE",
+          "provenance": "typed-demo",
+          "plan_revision": 1,
+          "evidence_sha256": "33af8a417921fd0deb3f010d68414a25a7d81b0867f97c11991e985648c34b44",
+          "candidate_sha256": "1bb58a780963d86345c232def6816109d6c59194db7d377b75d03ce141e09aa2",
+          "candidate_commit": "6d7583bb13240bac10e54660f440e3169a70e5b7"
+        },
+        {
+          "role": "OWNER",
+          "decision": "APPROVE",
+          "provenance": "typed-demo",
+          "plan_revision": 1,
+          "evidence_sha256": "33af8a417921fd0deb3f010d68414a25a7d81b0867f97c11991e985648c34b44",
+          "candidate_sha256": "1bb58a780963d86345c232def6816109d6c59194db7d377b75d03ce141e09aa2",
+          "candidate_commit": "6d7583bb13240bac10e54660f440e3169a70e5b7"
+        }
+      ],
+      "tasks": [
+        {
+          "key": "requirements",
+          "stage": "REQUIREMENTS",
+          "status": "SUCCEEDED",
+          "dependsOn": [],
+          "outputSha256": "dd13ad359ab44aae02cdc3ce4ad2d86aee10aa0471439c5a2db0861319d5c1e8"
+        },
+        {
+          "key": "baseline",
+          "stage": "DESIGN",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "requirements"
+          ],
+          "outputSha256": "1ff4dea9d7a89ade99de9a31c5ce80570b1b03ffe85d411b1dbf5b37e7601db9"
+        },
+        {
+          "key": "design",
+          "stage": "DESIGN",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "requirements"
+          ],
+          "outputSha256": "981a027d183706859b3f30a5c503be04a9f05b294b189f7b400feb08fcde0ff5"
+        },
+        {
+          "key": "plan",
+          "stage": "DESIGN",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "design"
+          ],
+          "outputSha256": "9af0662c09ca4d985e093a21bd2d7b1ad59301b364e573c322eb94691ce7566f"
+        },
+        {
+          "key": "impl-hash",
+          "stage": "IMPLEMENTATION",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "plan"
+          ],
+          "outputSha256": "6307148f1cf9739e27af86731ad4d33f2e3f164c5cf2c13720954d312470610e"
+        },
+        {
+          "key": "impl-migration",
+          "stage": "IMPLEMENTATION",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "plan"
+          ],
+          "outputSha256": "e99f804bf0c494925c575e66ef79b8e02e2474864b28190ace46b51dd7e39327"
+        },
+        {
+          "key": "impl-access",
+          "stage": "IMPLEMENTATION",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "plan",
+            "impl-hash",
+            "impl-migration"
+          ],
+          "outputSha256": "ddfd403f5598fcb161811003e9d2b19af8812c9bf02e605d83d5fdc8443c1c65"
+        },
+        {
+          "key": "impl-api",
+          "stage": "IMPLEMENTATION",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "plan",
+            "impl-access"
+          ],
+          "outputSha256": "dd65e6e6b6869723a3f243f0ee28b97161ec1e5968b8e3a92127280e679abe84"
+        },
+        {
+          "key": "impl-tests",
+          "stage": "TESTING",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "plan",
+            "impl-hash"
+          ],
+          "outputSha256": "a5208b7196d170e39e5d1f194dae3f024e5308abe5310667e0cccff0931aba60"
+        },
+        {
+          "key": "impl-docs",
+          "stage": "DOCUMENTATION",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "plan",
+            "impl-api"
+          ],
+          "outputSha256": "9c6e80c89b68ee1cfcaf6e3e4a505a4e232fb6de0c34421a968b8f52f70b978d"
+        },
+        {
+          "key": "integrate",
+          "stage": "IMPLEMENTATION",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "impl-hash",
+            "impl-migration",
+            "impl-access",
+            "impl-api",
+            "impl-tests",
+            "impl-docs"
+          ],
+          "outputSha256": "88e7d3c5ca35c577b0fe31b7d3717e9f9655cdf27f97aca52de65f679a36db3d"
+        },
+        {
+          "key": "test",
+          "stage": "TESTING",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "design",
+            "baseline",
+            "integrate"
+          ],
+          "outputSha256": "b5d1ca308875fc5c43b383e43a22e624e8741ccf199e8c8dcf4264a1e70d2fbb",
+          "details": {
+            "caseCount": 34,
+            "verdict": "verified",
+            "stages": {
+              "app": "passed",
+              "build": "passed",
+              "contract": "passed",
+              "admission": "passed",
+              "isolation": "passed",
+              "moduleTests": "passed",
+              "baselineBuild": "passed"
+            },
+            "evidenceSha256": "b69bc97e5b290687e435b7d29be8ee066f399e3b440f731e08d6927e4c08e856",
+            "patchSha256": "ba52b2d2a2008efeaa6327e8272682da4ff733393902fa8761f7b62c8d45f633"
+          }
+        },
+        {
+          "key": "security",
+          "stage": "TESTING",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "test"
+          ],
+          "outputSha256": "3e3e81a734f8d976b850bd5ca516f8b4d381390f396bbe4311b12f8a3d0ee40c"
+        },
+        {
+          "key": "docs",
+          "stage": "DOCUMENTATION",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "requirements",
+            "design",
+            "plan",
+            "integrate",
+            "test"
+          ],
+          "outputSha256": "59bc54a43747851de07389e669d212b706a2f595628d8eefe6c51cab3c56fc54"
+        },
+        {
+          "key": "release",
+          "stage": "RELEASE_READINESS",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "design",
+            "baseline",
+            "test",
+            "security",
+            "docs"
+          ],
+          "outputSha256": "a29bd40739bda0625f02f3d792670bbd01e835331d1284ef81d036f839bf41d2"
+        },
+        {
+          "key": "promote",
+          "stage": "RELEASE",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "release"
+          ],
+          "outputSha256": "0353983237d279c4f7b29ba18a74f7d68d28b9bfa9f6d95ce4e0d77044187754"
+        },
+        {
+          "key": "smoke",
+          "stage": "RELEASE",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "promote",
+            "release"
+          ],
+          "outputSha256": "6642bd00a3935aabb2eb1c45c2bc9c033da1543bf0647bab8d89359a84e71db1",
+          "details": {
+            "smokeSha256": "849f81ed634fe3e2d9a9320d1984a52cb26bab4fb0b0ee60bb6bb6ca97e03396"
+          }
+        }
+      ]
+    },
+    "exportSha256": "a49923acd77127345fe3a4d90eb3c45a22c4db27109a2457ea150ce5a8b24b28"
+  },
+  {
+    "request": "Decline a host for new links.",
+    "method": "Simulated model response. The worker built and tested a new validator. The independent contract covered compatibility. The added unit test covered the named host.",
+    "answers": [
+      [
+        "Which host should be declined?",
+        "blocked.invalid"
+      ]
+    ],
+    "trace": {
+      "run": "7bea8d8c-33b3-43db-9d95-135a4deee0de",
+      "scenario": "source-change",
+      "state": "PROMOTED",
+      "planRevision": 1,
+      "demoMode": true,
+      "binding": {
+        "planRevision": 1,
+        "baseCommit": "f263492db915671fe2ceb4a966768b62cfbd4e18",
+        "requirementSha256": "b147e2bc980ab182d7d1a891eb4addfce87e460b78fcfefd6c3771aad94bade6",
+        "patchSha256": "b59ea3404208ad12875a8b1590a9ae0215ce35b4b977071eddd16da72fb3911a",
+        "candidateSha256": "2435b2df45121eb0ab147aa18b090f769c64a047a34966b26c1717eed65980ed",
+        "evidenceSha256": "2fe1c039549232b21d3c7ff91b2682b60f0b26692734141357691493dfcc0430",
+        "candidateCommit": "afc72b95cda3212799c93ae241df403f7d74136f",
+        "briefSha256": "1f64babca2116b30f3d9cafe75360ff1e58b5815830603b3686d9b794b378c65",
+        "sourceSubmission": "9678dba3-6d48-4d10-962c-8282e42bf109"
+      },
+      "promotion": {
+        "candidate_commit": "afc72b95cda3212799c93ae241df403f7d74136f",
+        "promoted_at": 1797115872463,
+        "rolled_back_at": null
+      },
+      "approvals": [
+        {
+          "role": "TECHNICAL",
+          "decision": "APPROVE",
+          "provenance": "typed-demo",
+          "plan_revision": 1,
+          "evidence_sha256": "2fe1c039549232b21d3c7ff91b2682b60f0b26692734141357691493dfcc0430",
+          "candidate_sha256": "2435b2df45121eb0ab147aa18b090f769c64a047a34966b26c1717eed65980ed",
+          "candidate_commit": "afc72b95cda3212799c93ae241df403f7d74136f"
+        },
+        {
+          "role": "OWNER",
+          "decision": "APPROVE",
+          "provenance": "typed-demo",
+          "plan_revision": 1,
+          "evidence_sha256": "2fe1c039549232b21d3c7ff91b2682b60f0b26692734141357691493dfcc0430",
+          "candidate_sha256": "2435b2df45121eb0ab147aa18b090f769c64a047a34966b26c1717eed65980ed",
+          "candidate_commit": "afc72b95cda3212799c93ae241df403f7d74136f"
+        }
+      ],
+      "tasks": [
+        {
+          "key": "requirements",
+          "stage": "REQUIREMENTS",
+          "status": "SUCCEEDED",
+          "dependsOn": [],
+          "outputSha256": "6458d07570e182fedb77b23147752307e8e97e4e94081377c887a86cf1fac4e2"
+        },
+        {
+          "key": "baseline",
+          "stage": "DESIGN",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "requirements"
+          ],
+          "outputSha256": "8df9dabca1ae88b3289f3b7bbf1730a84887b15448e610ffb9dbe04b1b023558"
+        },
+        {
+          "key": "design",
+          "stage": "DESIGN",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "requirements"
+          ],
+          "outputSha256": "d1d633601afd3ef73b1e533c0bd2f3f5672e17d9d22efc85642c357cc62db61d"
+        },
+        {
+          "key": "plan",
+          "stage": "DESIGN",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "design"
+          ],
+          "outputSha256": "f9bd4647f38c8c31d511a9fd9d1b242a24ce166fb18164e70b25b9e7e21e6083"
+        },
+        {
+          "key": "impl-validate",
+          "stage": "IMPLEMENTATION",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "plan"
+          ],
+          "outputSha256": "d5ba12e212c8bfc90115d93f10c44cfdbf3390864df92a0ad6d98c64d8414f5b"
+        },
+        {
+          "key": "impl-regression",
+          "stage": "TESTING",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "plan",
+            "impl-validate"
+          ],
+          "outputSha256": "a0aa37f11cdb379bd2e443a85ab813ea242f6f21dbd86cfc0ff0ddcd027cc091"
+        },
+        {
+          "key": "impl-docs",
+          "stage": "DOCUMENTATION",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "plan",
+            "impl-validate"
+          ],
+          "outputSha256": "1c442f297e10d5ece4bc0ce56ce031d4fb23b94a35f13375d8f25a1a5f669519"
+        },
+        {
+          "key": "integrate",
+          "stage": "IMPLEMENTATION",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "impl-validate",
+            "impl-regression",
+            "impl-docs"
+          ],
+          "outputSha256": "14498b66992545dac2e0e17a5875b23b17d49574d0d782122d679e93d0480d33"
+        },
+        {
+          "key": "test",
+          "stage": "TESTING",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "design",
+            "baseline",
+            "integrate"
+          ],
+          "outputSha256": "006b19ae1b21008660deffee936f588b60117f4544b9a512e4f7fb3ec2c0b7c6",
+          "details": {
+            "caseCount": 30,
+            "verdict": "verified",
+            "stages": {
+              "app": "passed",
+              "build": "passed",
+              "contract": "passed",
+              "admission": "passed",
+              "isolation": "passed",
+              "moduleTests": "passed",
+              "baselineBuild": "passed"
+            },
+            "evidenceSha256": "d4017f0b8d9489d91af86912e9f5338e940cfbe0a4049d7b502d323a0a2dca9a",
+            "patchSha256": "b59ea3404208ad12875a8b1590a9ae0215ce35b4b977071eddd16da72fb3911a"
+          }
+        },
+        {
+          "key": "security",
+          "stage": "TESTING",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "test"
+          ],
+          "outputSha256": "23de800ba2991c59cba83eddec444fa66d25c99fea8fba5d8c5b17ba61fa79fe"
+        },
+        {
+          "key": "docs",
+          "stage": "DOCUMENTATION",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "requirements",
+            "design",
+            "plan",
+            "integrate",
+            "test"
+          ],
+          "outputSha256": "ee522c10139ab3f9ba106caa0cb0eeb00063ece150ad4dec78d04c5c5578d3c7"
+        },
+        {
+          "key": "release",
+          "stage": "RELEASE_READINESS",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "design",
+            "baseline",
+            "test",
+            "security",
+            "docs"
+          ],
+          "outputSha256": "59456602c037a1112e357fd53a7e7eb08368beef8b104068a9bb2dbf1667e917"
+        },
+        {
+          "key": "promote",
+          "stage": "RELEASE",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "release"
+          ],
+          "outputSha256": "f1f5e1442bc4546b26ac685b94a5955915f81c0825ea2fe227e1a64499cb9550"
+        },
+        {
+          "key": "smoke",
+          "stage": "RELEASE",
+          "status": "SUCCEEDED",
+          "dependsOn": [
+            "promote",
+            "release"
+          ],
+          "outputSha256": "b20e3718d95663a3fe7737a9c611074b3c1fb63248a384c6cd42f5c0eb3fe63e",
+          "details": {
+            "smokeSha256": "a35c141ded1c1ec371f43a95386416a479b5b3772e671a217008c8436f9e7e4a"
+          }
+        }
+      ]
+    },
+    "exportSha256": "7febad603d7bf09c018216664aefa2f1cfe52b4b241c833588108bfe05d92c5a"
+  }
+]

@@ -64,20 +64,29 @@ public class ApprovalGate {
     }
 
     public Result decide(UUID runId, Role role, String rawApprover, Decision decision, Binding seen) {
+        return decide(runId, role, rawApprover, decision, seen, null);
+    }
+
+    public Result decide(UUID runId, Role role, String rawApprover, Decision decision, Binding seen, String signature) {
         String approver = Identity.normalize(rawApprover);
         Result result;
         try {
             result = tx.execute(s -> {
                 RunRecord run = store.lock(runId);
                 String refusal = refusal(run, role, approver, seen);
+                boolean signed = SourceReview.required(run.spec());
+                String provenance = signed ? SourceReview.PREFIX + signature : "typed-demo";
+                if (refusal == null && signed && !SourceReview.valid(run, role.name(), approver, decision.name(), provenance)) {
+                    refusal = "a valid signature from the assigned reviewer is required";
+                }
                 if (refusal != null) {
                     s.setRollbackOnly();
                     return new Result(false, refusal, run.state());
                 }
                 jdbc.update("insert into approval (run_id, role, approver, decision, requirement_sha256, patch_sha256,"
-                        + " candidate_sha256, evidence_sha256, candidate_commit, plan_revision) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        + " candidate_sha256, evidence_sha256, candidate_commit, plan_revision, provenance) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         runId, role.name(), approver, decision.name(), seen.requirementSha256(), seen.patchSha256(),
-                        seen.candidateSha256(), seen.evidenceSha256(), seen.candidateCommit(), seen.planRevision());
+                        seen.candidateSha256(), seen.evidenceSha256(), seen.candidateCommit(), seen.planRevision(), provenance);
                 State to = decision == Decision.REJECT ? State.REJECTED
                         : role == Role.TECHNICAL ? State.AWAITING_OWNER_APPROVAL : State.APPROVED;
                 int n = jdbc.update("update workflow_run set state = ?, failure_reason = ? where id = ? and state = ? and version = ?",
