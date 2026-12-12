@@ -1,0 +1,136 @@
+{
+  "admittedFiles": {
+    "docs/shortener/README.md": "e30bbcadb1b3f20270b956f739311f26514104d360cfd44341b914cc398d3fa3",
+    "shortener/src/main/java/dev/shortener/app/analytics/recording/ClickRecorder.java": "12639d012fca2c381dd058d627f63a5b553cb80509fe4b6a59d6acd9ffd55e85",
+    "shortener/src/main/java/dev/shortener/app/analytics/recording/ReferrerHosts.java": "31a5b9b781eb920b04d57b2c0930f4e2d61c750762cf4678403c40343eec8b79",
+    "shortener/src/main/java/dev/shortener/app/analytics/stats/ClickStatsController.java": "edf71a48d0f240502bbfb639166a44af7f566af098617fcb01752039472c8367",
+    "shortener/src/main/java/dev/shortener/app/analytics/stats/ClickStatsResponse.java": "eeeaedc5840eeca468adde00ea993d636528718a793f119837a6dac12b88425b",
+    "shortener/src/main/java/dev/shortener/app/analytics/stats/ClickStatsService.java": "d7f13f6d8418cfb887039d1880ce5b4098ada553a229b899358da1fb5570673b",
+    "shortener/src/main/java/dev/shortener/app/analytics/store/ClickEventStore.java": "222adc63ecb915a9588b24418a2315931eca79a62d8031276bcbc185e1da4f53",
+    "shortener/src/main/java/dev/shortener/app/analytics/store/ClickStats.java": "676a14e0d754dc6035f765cbfd9fbb16c166cf0778505a693a83b0abcf6139ee",
+    "shortener/src/main/java/dev/shortener/app/web/RedirectController.java": "6ecd35befb36215fc918989125e717ec800683ea0eaf2e8cb2936a26599c081d",
+    "shortener/src/main/resources/db/migration/V2__click_events.sql": "7002d1915523492164d0ccce96f79879fe4c86e76261d47c490c0e0d283d226e",
+    "shortener/src/test/java/dev/shortener/app/analytics/ClickAnalyticsIntegrationTest.java": "4a1442cbd9794bd70da2ec855f6dc430c7850105803165c81aa3157aeb7162a7",
+    "shortener/src/test/java/dev/shortener/app/analytics/recording/ClickRecorderTest.java": "611417a0367b74e90e958ad75190fa099c127a89a22ecb98db1f073b61be3ed9",
+    "shortener/src/test/java/dev/shortener/app/analytics/recording/ReferrerHostsTest.java": "08b2c290c38b0901aad71220d0562e803775145801d2d4474817b75591862c0b",
+    "shortener/src/test/java/dev/shortener/app/analytics/stats/ClickStatsServiceTest.java": "ef5c6fa57a8ba9637c5a9721735229e7316031849b97c7c56f15836c1357fff6"
+  },
+  "answer": null,
+  "answerTargetPaths": null,
+  "approval": "none",
+  "baselineJarSha256": "65937586a92f4b505e59b4ea1ab68d4d8b54348c854b238d6cbabd5c1020d352",
+  "baselineManifestSha256": "1abb214ab2b2690db71ee307037549a0fc8918049c0a81ffb9ccfa83fb7427a3",
+  "buildExit": 0,
+  "candidateSha256": "ee27ec6663f0b4d77f7038b243daf693dfcf82dbb777915abfb0f2273aaa3d1f",
+  "caseCount": 42,
+  "checkProfile": {
+    "expiry": false,
+    "policyOnly": false,
+    "stages": [
+      1,
+      2
+    ]
+  },
+  "checksSha256": "30c9a2bf2e9b40cef2b7b834b399f7c147531648ef4a6df7413eeab98c3eebed",
+  "containment": {
+    "cpus": 2,
+    "kind": "cgroup2",
+    "memoryMax": 6442450944,
+    "memoryPeak": 673181696,
+    "oomKills": 0,
+    "paths": [
+      "/sys/fs/cgroup/system.slice/workflow-verifier-a7cfeb2767a3420ebc67462d66f4b009.service/verify-2b4f9a540016"
+    ],
+    "pidsMax": 4096,
+    "pidsPeak": 110
+  },
+  "failedChecks": [],
+  "finishedAt": "2026-12-11T02:49:17.412464+00:00",
+  "fixture": "brownfield-click-analytics",
+  "isolation": "bwrap",
+  "jarSha256": "49e8773d3aa9e664ae79de3c98b6dc66319433e7704ed832ca43ec53f5a49e52",
+  "moduleTests": {
+    "errors": 0,
+    "exit": 0,
+    "failures": 0,
+    "invalidReports": [],
+    "reportsSha256": {
+      "TEST-dev.shortener.app.analytics.ClickAnalyticsIntegrationTest.xml": "8069a49eeb32cc7a6dabf09af9e3f78f57616da7e403ef48305de3a356cad93b",
+      "TEST-dev.shortener.app.analytics.recording.ClickRecorderTest.xml": "0f575cee96f9c262f485d155cd29bdec383bdde15dc4972260e65720ff567190",
+      "TEST-dev.shortener.app.analytics.recording.ReferrerHostsTest.xml": "94b5433cd389c2dcdbd1dcfae67e5698ec2fe49c4a1e2beeb2d31db0938c23f8",
+      "TEST-dev.shortener.app.analytics.stats.ClickStatsServiceTest.xml": "7ee2891b400575c53e24b6d60e2ecd614fd310e202aff2f15c7e7baf0878756b",
+      "TEST-dev.shortener.app.code.SecureRandomCodeGeneratorTest.xml": "15d6265ab4585423d99d72f8c3cff55cb058e1fa3cc8e9f7babfad6f56bc3084",
+      "TEST-dev.shortener.app.code.ShortCodeFormatTest.xml": "af579ee0f309a1050e590da3229c397a0dca69e26fac46874321b3c79d6dfb6d",
+      "TEST-dev.shortener.app.link.CodeCollisionIntegrationTest.xml": "3e26a21dd28a411f473d83999949d5e6256fc549173f7912e4e3234c33b6571f",
+      "TEST-dev.shortener.app.link.DestinationUrlValidatorTest.xml": "b8371cdc5a769447100b246c6dbd31091826dfd1c1499eda1a7310c360ea46f5",
+      "TEST-dev.shortener.app.link.LinkRepositoryIntegrationTest.xml": "74666d94e73600c2fcd57b6fd9b8eb6c5ae471e6f84a56b9f9b9e19117b7f657",
+      "TEST-dev.shortener.app.link.LinkServiceTest.xml": "a5aa8009d949c2c9a18101625f7c1e97e619ff184d9e66783bbf49890c95997b",
+      "TEST-dev.shortener.app.web.LinkApiIntegrationTest.xml": "673ca8518f18143cb261f0c4b7fa3b75642565d26d89da5ef10321e72c37a969",
+      "TEST-dev.shortener.app.web.RedirectIntegrationTest.xml": "143dd6904506dfc13a46a1bbf41e55a25a55cacf43df7f745291f278d6dff1b7",
+      "TEST-dev.shortener.reviewer.ReviewerCodeCollisionTest.xml": "00a73b9b6e7f0b492f8cd652f4e8f6000fc2629c18e27a79254e17ca50299f66"
+    },
+    "reviewerSuites": {
+      "dev.shortener.reviewer.ReviewerCodeCollisionTest": "passed"
+    },
+    "run": 168,
+    "skipped": 0,
+    "suites": 13
+  },
+  "passedCount": 42,
+  "patchSha256": "64ef3681d18893519123c34391eb0a91294ef8ef7ee5ea55442b37fb9e681f60",
+  "reason": "all 42 contract checks passed",
+  "requirementSha256": "d0c77641838d0508c7c12019a1f4523b7d4e45f490fd54770045acbc44f5c8cf",
+  "reviewerTests": {
+    "files": {
+      "scenarios/contract-lib/reviewer-tests/stage1/ReviewerCodeCollisionTest.java": "b38afa60722d781482a8194374e877ae0f859d58aa9c2795f7b6822151a5f4df"
+    },
+    "installedAt": "shortener/src/test/java/dev/shortener/reviewer",
+    "suites": {
+      "dev.shortener.reviewer.ReviewerCodeCollisionTest": [
+        "collisionThenFreeCodeSucceeds",
+        "exhaustedRetriesAnswer503"
+      ]
+    }
+  },
+  "revisedRequirementSha256": null,
+  "runId": "ce7738d2-04ce-4b7b-9a74-10f23120fe59",
+  "scenarioKind": "brownfield",
+  "schema": 2,
+  "stages": {
+    "admission": "passed",
+    "app": "passed",
+    "baselineBuild": "passed",
+    "build": "passed",
+    "contract": "passed",
+    "isolation": "passed",
+    "moduleTests": "passed"
+  },
+  "startedAt": "2026-12-11T02:47:59.160169+00:00",
+  "state": "verified",
+  "targetPaths": [
+    "shortener/src/**",
+    "docs/shortener/README.md"
+  ],
+  "toolchain": {
+    "javaReleaseSha256": "6e5af5fd8dd18811f37933a8f9be2d27ef64884b32f6f63a1df24d7a6c1299e0",
+    "kernel": "7.0.0-1020-azure",
+    "machine": "x86_64",
+    "maven": "Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)",
+    "mavenResolver": "1.9.24",
+    "python": "3.12.3"
+  },
+  "trustedFilesSha256": {
+    "scenarios/brownfield-click-analytics/contract/verify": "358b825d51ac87967bf7564b08a0a248be8745a8bba478a4e6604ef40769fbbe",
+    "scenarios/contract-lib/admission.py": "460542cebf13475de9c0f91e42cb9f2b7f2f27b46051b1737284e983ebd86763",
+    "scenarios/contract-lib/checks.py": "a74d9c3519ac4c5d138c0c51137b6bf21ad0e160755d62b12001a54ea2520993",
+    "scenarios/contract-lib/client.py": "e8e22c6108c3c3ecd14e0aae725e7cfd05edd7e8e11fe9c36760d09689fdb98b",
+    "scenarios/contract-lib/containment.py": "7e6c13a3ca0c9e436c8aff6d72b79108bcc8981160264358bc6728f8e4a3f8f0",
+    "scenarios/contract-lib/db.py": "54d12db1bc6225f5350a38631c64260d57487e41b56b82942dc8486c8a2db26e",
+    "scenarios/contract-lib/harness.py": "631751ea926531e454bc80730e045ac2646e2a59f25bbc7dfb650d68809d5efd",
+    "scenarios/contract-lib/importer.py": "92c979f9cbe6b235f5a8f8c0af9f011fac823908d79ceccb850e55ede3bf943a",
+    "scenarios/contract-lib/launcher.py": "115b5de4da8f1377a6edfa5f9910fb78199415d7d1fba9d5de4eade6d409a324",
+    "scenarios/contract-lib/reviewer-tests/stage1/ReviewerCodeCollisionTest.java": "b38afa60722d781482a8194374e877ae0f859d58aa9c2795f7b6822151a5f4df",
+    "scenarios/contract-lib/sandbox.py": "3361572f621770eecc4c03bba9f73abf4cfa37195f7933e63d03408989411658"
+  },
+  "verifier": "verify"
+}

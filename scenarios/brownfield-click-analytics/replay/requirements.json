@@ -1,0 +1,40 @@
+{
+  "provenance": "hand-written (Claude scenarios thread); stands in for the requirements/design/planning agent's output. No provider call.",
+  "status": "clear",
+  "intent": "Per-link click analytics added to the existing service without regressions.",
+  "normalizedProblem": "Record one click per successful redirect (time, referrer host only) and expose GET /api/links/{code}/stats; stage 1 behaviour unchanged.",
+  "ambiguities": [
+    {
+      "id": "B-AMB-1",
+      "text": "What is a 'click'?",
+      "resolution": "A successful 302 redirect. 404s and metadata reads are not clicks."
+    },
+    {
+      "id": "B-AMB-2",
+      "text": "Which visitor data may be stored?",
+      "resolution": "Referrer host only; no IP, no user agent, no path or query (privacy, data minimization)."
+    },
+    {
+      "id": "B-AMB-3",
+      "text": "Sync or async recording?",
+      "resolution": "Asynchronous: the redirect hands the click to a bounded in-memory queue and never waits on the database; a single writer inserts. Overflow and shutdown drops and insert failures are counted. A crash loses queued clicks without counting them (in-memory queue; durable accounting deferred, trade-off recorded)."
+    }
+  ],
+  "assumptions": [
+    "Click volume fits one PostgreSQL table with a (link, time) index for now.",
+    "Stats are per link; no cross-link dashboards."
+  ],
+  "acceptanceCriteria": [
+    "AC1 each successful redirect increments totalClicks by exactly one",
+    "AC2 stats JSON has code, totalClicks, lastClickAt (null when none), clicksByDay over the last 30 UTC days ascending, zero days omitted",
+    "AC3 only the referrer host is stored or returned",
+    "AC4 a failing click store does not fail the redirect",
+    "AC5 all stage 1 contract checks still pass (regression)",
+    "AC6 unknown code stats return 404"
+  ],
+  "outOfScope": [
+    "bot filtering",
+    "unique visitors",
+    "export"
+  ]
+}

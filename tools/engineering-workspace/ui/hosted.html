@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shorten a URL | Agentic URL Shortener</title>
+<link rel="stylesheet" href="/platform.css">
+<script src="/platform.js" defer>
+</script>
+</head>
+<body class="platform">
+<header>
+<div class="shell brand">
+<strong>Agentic URL Shortener</strong>
+<span>Reviewer demonstration</span>
+</div>
+</header>
+<main class="shell">
+<nav id="platform-nav" aria-label="Application areas">
+</nav>
+<div class="shortener">
+<section class="hero">
+<p class="eyebrow">Public shortener</p>
+<h1>Shorten a URL</h1>
+<p>Use an HTTPS address on example.org or example.com. Check the host before creating your short link.</p>
+</section>
+<section class="panel">
+<h2>Create a short link</h2>
+<form id="create">
+<label>HTTPS destination<input id="destination" type="url" maxlength="2048" placeholder="https://example.org/guide" required>
+</label>
+<p id="host-preview" class="muted">
+</p>
+<label id="link-field" hidden><span id="link-field-label"></span>
+  <input id="link-value" type="text" maxlength="256" autocomplete="off" spellcheck="false" aria-describedby="field-hint" disabled>
+  <span class="muted" id="field-hint">Use public link details only. Never enter a password or private information.</span>
+</label>
+<button type="submit">Shorten URL</button>
+</form>
+<p id="product-status" role="status">
+</p>
+<div id="link-result">
+</div>
+<div id="link-stats" aria-live="polite">
+</div>
+<section id="my-links" hidden aria-labelledby="my-links-heading">
+  <h3 id="my-links-heading">My recent links</h3>
+  <p id="my-links-status" role="status"></p>
+  <ul id="my-links-list"></ul>
+</section>
+<div class="note">
+<strong id="link-policy">Loading active settings…</strong>
+<p>Existing links keep their original deadlines. Restarting the server clears all links.</p>
+</div>
+</section>
+</div>
+<footer>Use example.org or example.com for this demonstration.</footer>
+</main>
+</body>
+</html>

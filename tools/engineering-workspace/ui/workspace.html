@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engineering Access | Agentic URL Shortener</title>
+<link rel="stylesheet" href="/platform.css">
+<script src="/platform.js" defer>
+</script>
+</head>
+<body class="platform">
+<header>
+<div class="shell brand">
+<strong>Agentic URL Shortener</strong>
+<span>Private engineering workspace</span>
+</div>
+</header>
+<main class="shell">
+<nav id="platform-nav" aria-label="Application areas">
+</nav>
+<section class="work-heading">
+  <div>
+    <h1>Engineering Access</h1>
+    <p>Describe a change, review the request and check the results on the shortener.</p>
+  </div>
+  <button type="button" id="restore-launch-state">Restore launch state</button>
+</section>
+<p id="restore-status" role="status"></p>
+<section class="policy-strip">
+  <div><strong>Active now</strong> <span id="active-policy">Loading settings…</span></div>
+  <a href="/">Open URL Shortener →</a>
+</section>
+<section id="live-controls" hidden aria-label="Anthropic controls">
+  <p id="live-status" role="status"></p>
+  <button type="button" id="stop-reviewer-ai">Stop new Anthropic requests</button>
+</section>
+<div class="columns work-grid" id="proposals">
+  <section class="panel">
+    <h2><span class="step">1</span> Submit a requirement</h2>
+    <form id="proposal-form">
+      <label id="proposal-method" hidden>Analysis method
+        <select id="proposal-mode">
+          <option value="personal">Local planner · offline</option>
+          <option value="reviewer-ai" hidden>Anthropic</option>
+          <option value="local" hidden>Local planner · separate review</option>
+          <option value="anthropic" hidden>Anthropic · owner authorization required</option>
+        </select>
+      </label>
+      <label for="proposal-text">What should change?</label>
+      <textarea id="proposal-text" rows="3" maxlength="4000" required aria-describedby="method-hint" placeholder="Set link lifetime to 15 minutes."></textarea>
+      <p class="muted" id="method-hint">Choose an example or describe your change.</p>
+      <div class="presets" id="rule-examples" hidden>
+        <button type="button" data-example="Let creators pause and resume their own links.">Pause &amp; resume</button>
+        <button type="button" data-example="Limit each short link to 5 clicks.">5 clicks per link</button>
+        <button type="button" data-example="Let signed-in users choose a custom 8-character code.">Custom code</button>
+      </div>
+      <div class="presets" id="local-examples">
+        <button type="button" data-example="Set link lifetime to 15 minutes.">15 minutes</button>
+        <button type="button" data-example="Limit storage to 5 links.">5 links</button>
+        <button type="button" data-example="Change link lifetime">Try an unclear request</button>
+      </div>
+      <div class="presets" id="ai-examples" hidden>
+        <button type="button" data-example="Let signed-in creators pause and resume their own short links.">Pause links</button>
+        <button type="button" data-example="Stop redirecting a new link after three successful clicks.">Click limit</button>
+        <button type="button" data-example="Let signed-in creators choose an eight-character short code.">Custom code</button>
+      </div>
+      <p class="muted" id="provider-disclosure" hidden>Anthropic receives the requirement, clarification and baseline digest after separate technical review and owner authorization.</p>
+      <div class="actions">
+        <button type="submit" id="proposal-submit">Submit requirement</button>
+        <button type="button" id="cancel-revision" hidden>Cancel edit</button>
+      </div>
+    </form>
+    <p class="muted">Keep private information out of requests.</p>
+  </section>
+  <section class="panel review-card" id="review-card" tabindex="-1" aria-labelledby="review-title">
+    <h2 id="review-title"><span class="step">2</span> Review &amp; run</h2>
+    <p id="proposal-status" role="status"></p>
+    <div id="proposal-detail"></div>
+  </section>
+</div>
+<section class="panel" id="results" hidden>
+  <h2>Test results</h2>
+  <div id="test-output"></div>
+</section>
+<details class="panel" id="changes">
+  <summary>Requirement history</summary>
+  <div id="proposal-list"></div>
+  <button id="reload-proposals" type="button">Refresh history</button>
+</details>
+<details class="panel" id="recordings">
+<summary>Scenario evidence · Greenfield, brownfield and ambiguous scenarios</summary>
+<p>Explore saved runs, plans, code changes and tests. Replays use isolated copies and simulated approvals. They cannot change the URL shortener.</p>
+<div class="actions"><button id="shared-evidence" type="button">View recorded runs</button>
+<a href="/history#replan-demo">See a change in scope</a></div>
+<div id="shared-runs"></div>
+<details id="replays">
+<summary>Replay tools and execution graph</summary>
+<section class="hero" id="scenarios">
+<p class="eyebrow">PostgreSQL workflow</p>
+<h2>Recorded scenarios</h2>
+<p id="engine-status" role="status">
+</p>
+<p>Replay uses predefined inputs and simulated decisions. It makes no model requests. Only a configured worker can execute the graph and promote to an isolated target.</p>
+<details class="note">
+<summary>Try a change in scope</summary>
+<p>Load “Make our short links safer.” and start the run. With the worker available, choose destination policy only and review the patch. Before promotion, choose policy and expiration on the same run. Compare the revisions and decide whether to approve the revised replay. Promotion is a separate step.</p>
+<div class="actions">
+<button id="safer-example" type="button">Load safer links</button>
+<a href="/history#replan-demo">Explore a recorded scope change</a>
+</div>
+</details>
+</section>
+<div class="columns">
+<section class="panel">
+<h2>Replay a scenario</h2>
+<label>Load a supported example<select id="examples">
+<option value="">Select a recorded profile</option>
+</select>
+</label>
+<form id="intake">
+<label>Requirement<textarea id="requirement" maxlength="1600" rows="5" required placeholder="Make shortened links safer.">
+</textarea>
+</label>
+<label>Optional acceptance criteria (one per line)<textarea id="criteria" maxlength="2000" rows="3">
+</textarea>
+</label>
+<div class="columns">
+<label>Engineering context<select id="context">
+<option value="auto">Automatic (default)</option>
+<option value="greenfield">Greenfield</option>
+<option value="brownfield">Brownfield</option>
+<option value="undetermined">Undetermined</option>
+</select>
+</label>
+<label>Requirement clarity<select id="clarity">
+<option value="auto">Automatic (default)</option>
+<option value="well-defined">Well-defined</option>
+<option value="ambiguous">Ambiguous</option>
+</select>
+</label>
+</div>
+<input type="hidden" id="mode" value="replay">
+<p class="muted">Automatic selection inspects the baseline. Overrides still require a matching contract. You can revise unsupported requests after analysis.</p>
+<button type="submit" id="submit-intake">Start isolated replay</button>
+<button type="button" id="revise-intake" hidden>Revise selected unexecuted intake</button>
+</form>
+<p id="workspace-status" role="status">
+</p>
+</section>
+<section class="panel">
+<h2>2. Requirement analysis</h2>
+<div id="analysis">
+<p class="muted">Submit or select a run to inspect the actual analysis.</p>
+</div>
+</section>
+</div>
+<section class="panel" id="execution">
+<h2>3. Execution graph and governance</h2>
+<div class="actions">
+<button id="refresh-run" type="button" disabled>Refresh actual state</button>
+<button id="inspect-patch" type="button" disabled>Inspect bound candidate patch</button>
+<button id="export-run" type="button" hidden>Download evidence JSON</button>
+</div>
+<div id="run-state" aria-live="polite">
+</div>
+<pre id="patch" hidden>
+</pre>
+<div id="governance">
+</div>
+<div id="graph" class="graph">
+</div>
+<details>
+<summary>Attempts and audit events</summary>
+<div id="events">
+</div>
+</details>
+</section>
+<section id="history" class="panel">
+<h2>4. My run history</h2>
+<div id="run-list">
+</div>
+<section id="replan-demo" class="note">
+<h3>One request, two revisions</h3>
+<p>Explore a recorded PostgreSQL run. The team used handwritten changes and simulated decisions. No live model calls or new approvals occur here.</p>
+<div id="scope-demo"><button type="button" id="view-replan">Review the safer links example</button></div>
+</section>
+</section>
+</details>
+</details>
+<footer>Changes apply to this running shortener. Restore returns new links to 60 minutes and 1,024 slots.</footer>
+</main>
+</body>
+</html>

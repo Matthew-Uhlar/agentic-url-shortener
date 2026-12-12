@@ -1,0 +1,7 @@
+{
+  "mode": "offline-agent",
+  "fixture": "greenfield-short-code-v1",
+  "model": "OpenAI Codex (GPT-6)",
+  "provenance": "Authored by an OpenAI Codex agent in this workspace session. Runtime verification consumes this saved proposal. No Anthropic request or recorded execution result.",
+  "candidateDiff": "diff --git a/src/main/java/demo/ShortCode.java b/src/main/java/demo/ShortCode.java\nnew file mode 100644\nindex 0000000..745ea29\n--- /dev/null\n+++ b/src/main/java/demo/ShortCode.java\n@@ -0,0 +1,20 @@\n+package demo;\n+\n+public final class ShortCode {\n+    private ShortCode() {}\n+\n+    public static boolean isValid(String code) {\n+        if (code == null || code.length() != 8) {\n+            return false;\n+        }\n+        for (int index = 0; index < code.length(); index++) {\n+            char value = code.charAt(index);\n+            boolean letter = (value >= 'A' && value <= 'Z') || (value >= 'a' && value <= 'z');\n+            boolean digit = value >= '0' && value < '9';\n+            if (!letter && !digit) {\n+                return false;\n+            }\n+        }\n+        return true;\n+    }\n+}\n"
+}

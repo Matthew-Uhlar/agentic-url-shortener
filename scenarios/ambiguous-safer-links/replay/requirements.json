@@ -1,0 +1,57 @@
+{
+  "provenance": "hand-written (Claude scenarios thread); stands in for the requirements/design/planning agent's output. No provider call.",
+  "status": "needs_clarification",
+  "intent": "Reduce harm that short links can cause to people who click them and to the service.",
+  "interpretations": [
+    {
+      "id": "I1",
+      "meaning": "Stop links to dangerous destinations (internal hosts, credentials in URL, redirect loops)",
+      "cost": "low",
+      "inScopeCandidate": true
+    },
+    {
+      "id": "I2",
+      "meaning": "Let links expire",
+      "cost": "low (one nullable column)",
+      "inScopeCandidate": true
+    },
+    {
+      "id": "I3",
+      "meaning": "Malware/phishing reputation lookup (Safe Browsing etc.)",
+      "cost": "third-party dependency, network egress, spend",
+      "inScopeCandidate": false,
+      "why": "zero-spend rule and no outbound network from the service"
+    },
+    {
+      "id": "I4",
+      "meaning": "Rate-limit and authenticate link creation",
+      "cost": "needs an identity model",
+      "inScopeCandidate": false,
+      "why": "no user model exists; recorded as follow-up"
+    },
+    {
+      "id": "I5",
+      "meaning": "Interstitial warning page before redirect",
+      "cost": "UX change for every click",
+      "inScopeCandidate": false
+    }
+  ],
+  "openQuestions": [
+    {
+      "id": "A-Q1",
+      "question": "Which risks should 'safer' cover in this release?",
+      "options": {
+        "policy-and-expiry": "Block dangerous destinations AND let creators set an expiry so old links stop working (recommended default).",
+        "policy-only": "Only block dangerous destinations; no expiry."
+      },
+      "defaultAnswer": "policy-and-expiry",
+      "defaultReason": "Destination checks stop abuse at creation; expiry limits the lifetime of a link that turns bad later. Both are local, testable and need no third-party service."
+    }
+  ],
+  "assumptionsRegardlessOfAnswer": [
+    "The service never fetches destinations, so no DNS resolution at create time (avoids DNS-rebinding TOCTOU; literal-host checks only).",
+    "Existing links are not re-validated retroactively (would break live links without notice).",
+    "Refusals use the existing problem+json shape with new machine-readable codes."
+  ],
+  "gate": "Planning pauses here until the owner answers A-Q1 or accepts the default; the answer and who gave it are recorded in the run's decision lineage."
+}

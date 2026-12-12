@@ -1,0 +1,7 @@
+{
+  "mode": "replay-fixture",
+  "fixture": "greenfield-short-code-v1",
+  "model": "hand-written (Claude orchestration thread)",
+  "provenance": "Hand-written replay fixture authored by the Claude orchestration thread for the workflow milestone. Not a recorded provider response; no Anthropic request was made.",
+  "candidateDiff": "diff --git a/src/main/java/demo/ShortCode.java b/src/main/java/demo/ShortCode.java\nnew file mode 100644\n--- /dev/null\n+++ b/src/main/java/demo/ShortCode.java\n@@ -0,0 +1,21 @@\n+package demo;\n+\n+/** Eight-character short codes made only of ASCII letters and digits. */\n+public final class ShortCode {\n+    private static final int LENGTH = 8;\n+\n+    private ShortCode() {}\n+\n+    public static boolean isValid(String code) {\n+        if (code == null || code.length() != LENGTH) {\n+            return false;\n+        }\n+        for (int i = 0; i < LENGTH; i++) {\n+            char c = code.charAt(i);\n+            if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) {\n+                return false;\n+            }\n+        }\n+        return true;\n+    }\n+}\n"
+}

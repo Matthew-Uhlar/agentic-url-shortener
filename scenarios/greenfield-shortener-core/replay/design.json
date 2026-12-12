@@ -1,0 +1,52 @@
+{
+  "provenance": "hand-written (Claude scenarios thread); stands in for the requirements/design/planning agent's output. No provider call.",
+  "components": [
+    {
+      "name": "code",
+      "responsibility": "generate and validate short codes",
+      "package": "dev.shortener.app.code"
+    },
+    {
+      "name": "link",
+      "responsibility": "domain service, repository (JdbcClient), URL validation",
+      "package": "dev.shortener.app.link"
+    },
+    {
+      "name": "web",
+      "responsibility": "HTTP controllers, JSON body reading, problem+json errors",
+      "package": "dev.shortener.app.web"
+    }
+  ],
+  "schema": "links(code varchar(7) primary key, url text not null, created_at timestamptz not null)",
+  "decisions": [
+    {
+      "id": "G-D1",
+      "decision": "JdbcClient over JPA",
+      "why": "two tables, explicit SQL, no lazy loading surprises"
+    },
+    {
+      "id": "G-D2",
+      "decision": "Insert-and-retry on unique violation",
+      "why": "DB constraint is the source of truth; no read-then-write race"
+    },
+    {
+      "id": "G-D3",
+      "decision": "Problem Details (RFC 9457) for every error",
+      "why": "one machine-readable error shape for clients and the contract"
+    }
+  ],
+  "risks": [
+    {
+      "risk": "Open redirect abuse (phishing via trusted domain)",
+      "mitigation": "out of scope here; addressed by the ambiguous 'safer links' scenario"
+    },
+    {
+      "risk": "Code enumeration",
+      "mitigation": "random codes from SecureRandom, 404 without timing differences beyond a DB lookup"
+    },
+    {
+      "risk": "Unbounded input",
+      "mitigation": "16 KiB request cap, 2048-char URL cap"
+    }
+  ]
+}

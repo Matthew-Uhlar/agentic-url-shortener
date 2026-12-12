@@ -1,0 +1,35 @@
+#!/usr/bin/env -S python3 -I
+"""Parent-owned contract verifier: Stage 1 + 2 + 3, destination policy and expiry.
+
+Usage (cwd = repo root): ambiguous-safer-links/contract/verify <proposal.json> --runs <dir> [--answer <id>]
+Exit 0 verified, 1 rejected, 2 blocked. See scenarios/contract-lib/README.md.
+"""
+import hashlib
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve()
+ROOT = HERE.parents[3]
+LIB = ROOT / "scenarios" / "contract-lib"
+LIB_FILES = ("admission.py", "checks.py", "client.py", "containment.py", "db.py", "harness.py",
+             "importer.py", "launcher.py", "sandbox.py")
+PROFILE = {"scenario": "ambiguous-safer-links", "verifier": "verify", "expiry": True}
+
+
+def main():
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    trusted = {HERE.relative_to(ROOT).as_posix(): sha(HERE.read_bytes())}
+    with tempfile.TemporaryDirectory(prefix="contract-trusted-") as snapshot:
+        # Import only from a private snapshot whose digests are in the receipt.
+        for name in LIB_FILES:
+            data = (LIB / name).read_bytes()
+            (Path(snapshot) / name).write_bytes(data)
+            trusted["scenarios/contract-lib/" + name] = sha(data)
+        sys.path.insert(0, snapshot)
+        import harness
+        return harness.main(PROFILE, ROOT, trusted, snapshot)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

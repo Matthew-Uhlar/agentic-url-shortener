@@ -1,0 +1,30 @@
+{
+  "id": "ambiguous-safer-links",
+  "kind": "ambiguous",
+  "requirement": "requirement.md",
+  "worker": "claude",
+  "baseline": "baseline",
+  "baselineFrom": {
+    "fromScenario": "brownfield-click-analytics"
+  },
+  "verifier": "scenarios/ambiguous-safer-links/contract/verify",
+  "targetPaths": [
+    "shortener/src/**",
+    "docs/shortener/README.md"
+  ],
+  "clarification": {
+    "id": "A-Q1",
+    "question": "Which risks should 'safer' cover in this release?",
+    "options": {
+      "policy-and-expiry": "Block dangerous destinations AND let creators set an expiry so old links stop working (recommended default).",
+      "policy-only": "Only block dangerous destinations; no expiry."
+    },
+    "defaultAnswer": "policy-and-expiry",
+    "defaultReason": "Destination checks stop abuse at creation; expiry limits the lifetime of a link that turns bad later. Both are local, testable and need no third-party service."
+  },
+  "replayByAnswer": {
+    "policy-and-expiry": "replay/answers/policy-and-expiry/",
+    "policy-only": "replay/answers/policy-only/"
+  },
+  "smoke": "scenarios/contract-lib/smoke.py"
+}

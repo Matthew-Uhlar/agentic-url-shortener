@@ -1,0 +1,106 @@
+:root { color-scheme:light; font:100%/1.5 "Inter",system-ui,sans-serif; color:#19363c; background:#f4f6f2; }
+* { box-sizing:border-box; }
+body,h1,h2,h3,p { margin:0; }
+.wrap { margin:auto; width:min(100% - 2rem,65rem); }
+header { background:#163d41; color:#f8faf5; }
+.bar { display:flex; gap:1rem; align-items:center; justify-content:space-between; padding:1rem 0; }
+.bar span,footer { font-size:.88rem; }
+main { padding:clamp(1.5rem,5vw,3.2rem) 0; }
+h1 { font:500 clamp(2.35rem,6vw,4rem)/1.08 "Georgia",serif; letter-spacing:-.04em; }
+.lede { margin:.8rem 0 1.9rem; font-size:1.05rem; max-width:49rem; }
+section,.guide { background:#fff; border:1px solid #cad5ce; border-radius:.65rem; padding:clamp(1rem,3vw,1.6rem); margin:1rem 0; }
+h2 { font-size:1.35rem; letter-spacing:-.025em; }
+h2 + p { margin:.3rem 0 .9rem; color:#405b5a; }
+fieldset { margin:0; border:0; padding:0; min-width:0; }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.fields,.metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; }
+label { font-size:.94rem; font-weight:650; }
+input,select,button { font:inherit; }
+input,select { display:block; width:100%; margin-top:.35rem; min-height:2.8rem; padding:.45rem .65rem; background:#fff; color:#18383b; border:1px solid #879894; border-radius:.35rem; }
+button { cursor:pointer; color:#194c4a; background:white; border:1px solid #809690; border-radius:.4rem; padding:.6rem .9rem; font-weight:650; }
+button:hover { background:#edf4ed; }
+.primary { color:white; background:#15544d; border-color:#15544d; }
+.primary:hover { background:#0e443d; }
+button:disabled,fieldset:disabled button { opacity:.6; cursor:wait; }
+:focus-visible { outline:3px solid #397cbd; outline-offset:3px; }
+.actions { display:flex; flex-wrap:wrap; gap:.65rem; margin-top:1.2rem; }
+.metrics { gap:.6rem; margin:1rem 0; }
+.metric { padding:.65rem .85rem; background:#ecf3ee; border-radius:.35rem; font-size:.85rem; }
+.metric strong { display:block; font-size:1.45rem; }
+details.suite { border-top:1px solid #d5ded8; }
+summary { cursor:pointer; font-weight:650; }
+.suite summary { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:.25rem 1rem; padding:.85rem .1rem; }
+.suite summary::before { content:"+"; font-family:monospace; }
+.suite[open] summary::before { content:"−"; }
+.suite summary span:first-of-type { flex:1; min-width:9rem; }
+.origin { font-size:.84rem; color:#405b5a; font-weight:500; }
+.table-wrap { overflow:auto; }
+table { width:100%; border-collapse:collapse; font-size:.9rem; }
+th,td { padding:.4rem .6rem; border-bottom:1px solid #e0e7e1; text-align:left; overflow-wrap:anywhere; }
+td:first-child { min-width:9rem; }
+th { color:#385452; background:#f5f7f4; }
+.failed { color:#9e251a; font-weight:650; }
+.guide ol { margin-bottom:0; padding-left:1.4rem; }
+.guide li + li { margin-top:.4rem; }
+footer { color:#415b59; max-width:55rem; }
+@media (max-width:42rem) { .fields { grid-template-columns:1fr; } .metrics { gap:.3rem; } .metric { padding:.45rem; } }
+
+.host-preview,#link-status:not(:empty),#link-result:not(:empty) { margin:.65rem 0; overflow-wrap:anywhere; }
+#link-result a { color:#15544d; font-weight:650; }
+.tabs { display:flex; gap:.4rem; margin:1.2rem 0; border-bottom:1px solid #adbbb4; }
+.tabs button { background:transparent; border:0; border-radius:0; border-bottom:3px solid transparent; }
+.tabs button[aria-selected=true] { border-color:#15544d; color:#103f3b; }
+.stream-row { display:flex; align-items:end; gap:.5rem; margin-top:.65rem; }
+.stream-row label { flex:1; min-width:0; }
+#stream-results td:first-child { white-space:pre-wrap; }
+#stream-status:not(:empty) { margin:.9rem 0; }
+#open-link { display:inline-flex; align-items:center; }
+.stream-row label:nth-child(2) { flex:0 1 10rem; }
+@media (max-width:42rem) { .stream-row { display:grid; grid-template-columns:1fr auto; align-items:end; } .stream-row label:first-child { grid-column:1/-1; } }
+
+.policy { margin:.3rem 0 .9rem; }
+.policy button { padding:.2rem .6rem; font-size:.85rem; }
+.note { color:#405b5a; max-width:46rem; margin:.3rem 0 .6rem; }
+h3 { font-size:1.05rem; margin:1.2rem 0 .3rem; }
+.session-links { margin:.3rem 0 .6rem; padding-left:1.3rem; overflow-wrap:anywhere; }
+.session-links:empty { display:none; }
+#session-links-status:not(:empty),#all-urls-summary:not(:empty) { margin:.3rem 0 .6rem; }
+#run-summary:not([hidden]) { margin-top:1rem; padding:.7rem .9rem; background:#ecf3ee; border-radius:.35rem; font-size:.94rem; }
+#run-summary p + p { margin-top:.4rem; }
+#run-summary .actions { margin-top:.4rem; }
+td.failed { color:#9e251a; }
+.table-wrap[tabindex] { max-width:100%; }
+@media (max-width:42rem) { .table-wrap table { min-width:36rem; } .table-wrap td,.table-wrap th { min-width:7rem; overflow-wrap:break-word; } .table-wrap td:first-child { min-width:6rem; } }
+/* Whole words in headings and results; a token wider than its cell, such as a URL in a reason, still breaks. */
+.table-wrap th,.result-table td:not(:first-child),.all-urls-table td:not(:nth-child(2)) { overflow-wrap:break-word; word-break:normal; }
+
+/* Fixed column widths keep long URLs from crowding out the results (PR #10, carried into the stream tables). */
+.table-wrap .result-table { table-layout:fixed; min-width:40rem; }
+.result-table th:nth-child(1) { width:38%; }
+.result-table th:nth-child(2) { width:17%; }
+.result-table th:nth-child(3) { width:23%; }
+.result-table th:nth-child(4) { width:22%; }
+.table-wrap .all-urls-table { table-layout:fixed; min-width:44rem; }
+.all-urls-table th:nth-child(1) { width:16%; }
+.all-urls-table th:nth-child(2) { width:34%; }
+.all-urls-table th:nth-child(3) { width:18%; }
+.all-urls-table th:nth-child(4) { width:18%; }
+.all-urls-table th:nth-child(5) { width:14%; }
+.result-table td,.result-table th,.all-urls-table td,.all-urls-table th { vertical-align:top; min-width:0; }
+.url-preview { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:400; }
+.full-url { overflow-wrap:anywhere; margin-top:.25rem; }
+
+/* A results table wider than its scroll region gets a visible hint above it (scroll-cue.js) and a
+   shadow on the edge that still has columns to show. The shadows scroll away at each end. */
+.scroll-hint { margin:.4rem 0 .3rem; font-size:.85rem; color:#405b5a; }
+.scroll-hint::before { content:"↔ " / ""; font-weight:650; }
+.table-wrap.scrollable {
+  background:
+    linear-gradient(to right,#fff 30%,rgba(255,255,255,0)) left center / 2.5rem 100% no-repeat local,
+    linear-gradient(to left,#fff 30%,rgba(255,255,255,0)) right center / 2.5rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%,rgba(25,54,60,.3),rgba(25,54,60,0)) left center / .9rem 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%,rgba(25,54,60,.3),rgba(25,54,60,0)) right center / .9rem 100% no-repeat scroll;
+  background-color:#fff;
+  /* Inset edge lines, not a border, so the decoration never changes the width that decides overflow. */
+  box-shadow:inset 1px 0 0 #cad5ce,inset -1px 0 0 #cad5ce;
+}

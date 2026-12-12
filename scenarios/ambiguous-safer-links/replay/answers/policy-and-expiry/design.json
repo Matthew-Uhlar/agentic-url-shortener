@@ -1,0 +1,24 @@
+{
+  "provenance": "hand-written (Claude scenarios thread); stands in for the requirements/design/planning agent's output. No provider call.",
+  "codebaseReasoning": {
+    "impactedModules": [
+      "policy (new)",
+      "link: LinkService.create calls the policy",
+      "web: ProblemResponses maps new codes",
+      "link/web: Link, LinkRepository, LinkResponse, RedirectController for expiry",
+      "db: V3 migration"
+    ],
+    "noDnsDecision": "classify literal hosts only; resolving would be a TOCTOU check the redirecting browser does not share"
+  },
+  "migration": "V3 adds nullable expires_at; old rows stay NULL (never expire), so the change is backward compatible and needs no backfill",
+  "risks": [
+    {
+      "risk": "Parser differentials (decimal/hex/IPv6-mapped hosts) let an internal address through",
+      "mitigation": "normalize hosts like a browser; table-driven tests of encodings"
+    },
+    {
+      "risk": "False positives block legitimate links",
+      "mitigation": "only named ranges; public hosts like example.com covered by checks"
+    }
+  ]
+}

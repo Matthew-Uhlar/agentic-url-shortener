@@ -1,0 +1,15 @@
+{
+  "id": "greenfield-shortener-core",
+  "kind": "greenfield",
+  "requirement": "requirement.md",
+  "worker": "claude",
+  "baseline": "baseline",
+  "verifier": "scenarios/greenfield-shortener-core/contract/verify",
+  "targetPaths": [
+    "shortener/pom.xml",
+    "shortener/src/**",
+    "docs/shortener/README.md"
+  ],
+  "apiContract": "docs/shortener/API-CONTRACT.md#stage-1-greenfield-greenfield-shortener-core",
+  "smoke": "scenarios/contract-lib/smoke.py"
+}

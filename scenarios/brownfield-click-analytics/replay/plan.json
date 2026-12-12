@@ -1,0 +1,73 @@
+{
+  "provenance": "hand-written (Claude scenarios thread); stands in for the requirements/design/planning agent's output. No provider call.",
+  "tasks": [
+    {
+      "id": "B1",
+      "stage": "implementation",
+      "title": "click_event migration and store",
+      "dependsOn": [],
+      "targetPaths": [
+        "shortener/src/main/resources/db/migration/V2__click_events.sql",
+        "shortener/src/main/java/dev/shortener/app/analytics/store/**"
+      ]
+    },
+    {
+      "id": "B2",
+      "stage": "implementation",
+      "title": "Record clicks on redirect (failure-isolated)",
+      "dependsOn": [
+        "B1"
+      ],
+      "targetPaths": [
+        "shortener/src/main/java/dev/shortener/app/web/**",
+        "shortener/src/main/java/dev/shortener/app/analytics/recording/**"
+      ]
+    },
+    {
+      "id": "B3",
+      "stage": "implementation",
+      "title": "Stats endpoint",
+      "dependsOn": [
+        "B1"
+      ],
+      "targetPaths": [
+        "shortener/src/main/java/dev/shortener/app/analytics/stats/**"
+      ]
+    },
+    {
+      "id": "B4",
+      "stage": "testing",
+      "title": "Analytics unit and integration tests",
+      "dependsOn": [
+        "B2",
+        "B3"
+      ],
+      "targetPaths": [
+        "shortener/src/test/java/dev/shortener/app/analytics/**"
+      ]
+    },
+    {
+      "id": "B5",
+      "stage": "documentation",
+      "title": "README analytics section and trade-offs",
+      "dependsOn": [
+        "B2",
+        "B3"
+      ],
+      "targetPaths": [
+        "docs/shortener/README.md"
+      ]
+    }
+  ],
+  "parallelGroups": [
+    [
+      "B2",
+      "B3"
+    ],
+    [
+      "B4",
+      "B5"
+    ]
+  ],
+  "rationale": "Both B2 and B3 need only the store (B1) and touch disjoint packages, so they run in parallel and join before testing."
+}

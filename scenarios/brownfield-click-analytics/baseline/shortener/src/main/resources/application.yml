@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: shortener
+  datasource:
+    url: ${SHORTENER_DB_URL}
+    username: ${SHORTENER_DB_USER:postgres}
+    password: ${SHORTENER_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 5000
+  flyway:
+    locations: classpath:db/migration
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-stacktrace: never
+    include-message: never
+  tomcat:
+    max-swallow-size: 64KB
+  max-http-request-header-size: 16KB
+
+shortener:
+  base-url: ${SHORTENER_BASE_URL:http://localhost:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: false

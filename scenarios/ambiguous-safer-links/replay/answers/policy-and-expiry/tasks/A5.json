@@ -1,0 +1,13 @@
+{
+  "mode": "replay-fixture",
+  "fixture": "ambiguous-safer-links",
+  "taskId": "A5",
+  "authoredAt": "2026-12-10T21:03:26+00:00",
+  "answer": "policy-and-expiry",
+  "model": "hand-written (Claude scenarios thread, implementing sub-agent)",
+  "provenance": "Hand-written replay fixture. The diff is one commit by the implementing worker (a Claude sub-agent in the scenarios thread), recorded as the model step's output. Not a recorded provider response; no Anthropic request was made.",
+  "files": [
+    "shortener/src/main/resources/db/migration/V3__link_expiry.sql"
+  ],
+  "candidateDiff": "diff --git a/shortener/src/main/resources/db/migration/V3__link_expiry.sql b/shortener/src/main/resources/db/migration/V3__link_expiry.sql\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..1824796e61237097e22617481ff63cb7de780326\n--- /dev/null\n+++ b/shortener/src/main/resources/db/migration/V3__link_expiry.sql\n@@ -0,0 +1,3 @@\n+-- Optional expiry. Nullable so existing links keep working unchanged (they never expire), and\n+-- adding the column is a metadata-only change that rewrites no rows.\n+ALTER TABLE links ADD COLUMN expires_at TIMESTAMPTZ;\n"
+}

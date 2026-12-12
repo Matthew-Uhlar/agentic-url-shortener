@@ -1,0 +1,43 @@
+{
+  "provenance": "hand-written (Claude scenarios thread); stands in for the requirements/design/planning agent's output. No provider call.",
+  "status": "clear",
+  "intent": "A durable service that maps short codes to destination URLs and redirects, with a published API.",
+  "normalizedProblem": "Expose POST /api/links (create), GET /api/links/{code} (read), GET /{code} (302 redirect) and /actuator/health, backed by PostgreSQL via Flyway, per docs/shortener/API-CONTRACT.md stage 1.",
+  "ambiguities": [
+    {
+      "id": "G-AMB-1",
+      "text": "Code length and alphabet are not given.",
+      "resolution": "7 base62 characters from SecureRandom (62^7 ~ 3.5e12); non-sequential so codes are not enumerable."
+    },
+    {
+      "id": "G-AMB-2",
+      "text": "Should the same URL map to one code?",
+      "resolution": "No dedup: each create is a new link (owners may want separate analytics later). Recorded trade-off."
+    },
+    {
+      "id": "G-AMB-3",
+      "text": "302 or 301?",
+      "resolution": "302 with Cache-Control: no-store, so later analytics and policy changes stay effective (301 is cached by browsers)."
+    }
+  ],
+  "assumptions": [
+    "Single region, single PostgreSQL primary.",
+    "No authentication in scope; creation is open on a trusted network (documented limitation).",
+    "URLs up to 2048 characters, http/https only."
+  ],
+  "acceptanceCriteria": [
+    "AC1 create returns 201 with code, shortUrl, url, createdAt and a Location header",
+    "AC2 redirect returns 302 to the stored URL with Cache-Control no-store",
+    "AC3 unknown or malformed codes return 404 problem+json; reserved segments never redirect",
+    "AC4 invalid, non-http(s) or over-long URLs return 400 code=invalid_url; non-JSON returns 400 malformed_request",
+    "AC5 data survives an application restart (PostgreSQL, Flyway from an empty database)",
+    "AC6 health reports DB status (UP 200 / DOWN 503)",
+    "AC7 code collisions retry a bounded number of times, then 503 code_space_exhausted"
+  ],
+  "outOfScope": [
+    "analytics",
+    "custom aliases",
+    "auth",
+    "link deletion"
+  ]
+}

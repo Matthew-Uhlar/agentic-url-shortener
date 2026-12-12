@@ -1,0 +1,74 @@
+{
+  "provenance": "hand-written (Claude scenarios thread); stands in for the requirements/design/planning agent's output. No provider call.",
+  "tasks": [
+    {
+      "id": "T1",
+      "stage": "implementation",
+      "title": "Module skeleton, config and V1 schema",
+      "dependsOn": [],
+      "targetPaths": [
+        "shortener/pom.xml",
+        "shortener/src/main/resources/**",
+        "shortener/src/main/java/dev/shortener/app/ShortenerApplication.java"
+      ]
+    },
+    {
+      "id": "T2",
+      "stage": "implementation",
+      "title": "Short-code generator and format (with unit tests)",
+      "dependsOn": [],
+      "targetPaths": [
+        "shortener/src/main/java/dev/shortener/app/code/**",
+        "shortener/src/test/java/dev/shortener/app/code/**"
+      ]
+    },
+    {
+      "id": "T3",
+      "stage": "implementation",
+      "title": "Links API: create, read, redirect, errors",
+      "dependsOn": [
+        "T1",
+        "T2"
+      ],
+      "targetPaths": [
+        "shortener/src/main/java/dev/shortener/app/link/**",
+        "shortener/src/main/java/dev/shortener/app/web/**"
+      ]
+    },
+    {
+      "id": "T4",
+      "stage": "testing",
+      "title": "Integration tests against PostgreSQL",
+      "dependsOn": [
+        "T3"
+      ],
+      "targetPaths": [
+        "shortener/src/test/java/dev/shortener/app/link/**",
+        "shortener/src/test/java/dev/shortener/app/web/**",
+        "shortener/src/test/resources/**"
+      ]
+    },
+    {
+      "id": "T5",
+      "stage": "documentation",
+      "title": "Service README: run, configure, decisions",
+      "dependsOn": [
+        "T3"
+      ],
+      "targetPaths": [
+        "docs/shortener/README.md"
+      ]
+    }
+  ],
+  "parallelGroups": [
+    [
+      "T1",
+      "T2"
+    ],
+    [
+      "T4",
+      "T5"
+    ]
+  ],
+  "rationale": "T1 and T2 share no files and no compile-time dependency, so they run in parallel; T3 joins them. Tests and docs both depend only on T3 and run in parallel before release."
+}

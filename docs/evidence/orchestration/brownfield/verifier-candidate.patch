@@ -1,0 +1,1403 @@
+diff --git a/shortener/src/main/java/dev/shortener/app/analytics/store/ClickEventStore.java b/shortener/src/main/java/dev/shortener/app/analytics/store/ClickEventStore.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..bfb9161a9d7ff2b8458f6176b0ced30e75028a8e
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/analytics/store/ClickEventStore.java
+@@ -0,0 +1,94 @@
++package dev.shortener.app.analytics.store;
++
++import java.sql.ResultSet;
++import java.sql.SQLException;
++import java.time.Instant;
++import java.time.LocalDate;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.ArrayList;
++import java.util.List;
++
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.stereotype.Repository;
++
++/** JDBC access to the {@code click_event} table. */
++@Repository
++public class ClickEventStore {
++
++    /** Upper bound of the {@code referrer_host} column. */
++    public static final int MAX_REFERRER_HOST_LENGTH = 255;
++
++    /*
++     * One statement, hence one MVCC snapshot: the lifetime total, the last click and the
++     * per-day window are computed from the same set of rows even while clicks are inserted
++     * concurrently. The outer LEFT JOIN keeps exactly one row when the window is empty.
++     */
++    private static final String STATS_SQL = """
++            WITH clicks AS MATERIALIZED (
++                SELECT occurred_at FROM click_event WHERE link_id = :linkId
++            ),
++            totals AS (
++                SELECT count(*) AS total_clicks, max(occurred_at) AS last_click_at FROM clicks
++            ),
++            days AS (
++                SELECT (occurred_at AT TIME ZONE 'UTC')::date AS day, count(*) AS clicks
++                FROM clicks
++                WHERE occurred_at >= :windowStart AND occurred_at < :windowEnd
++                GROUP BY 1
++            )
++            SELECT t.total_clicks, t.last_click_at, d.day, d.clicks
++            FROM totals t LEFT JOIN days d ON true
++            ORDER BY d.day
++            """;
++
++    private final JdbcClient jdbc;
++
++    public ClickEventStore(JdbcClient jdbc) {
++        this.jdbc = jdbc;
++    }
++
++    /** Inserts one click; {@code referrerHost} may be null. */
++    public void insert(long linkId, Instant occurredAt, String referrerHost) {
++        jdbc.sql("INSERT INTO click_event (link_id, occurred_at, referrer_host) VALUES (:linkId, :occurredAt, :host)")
++                .param("linkId", linkId)
++                .param("occurredAt", OffsetDateTime.ofInstant(occurredAt, ZoneOffset.UTC))
++                .param("host", referrerHost)
++                .update();
++    }
++
++    /**
++     * Reads the statistics of one link in a single statement. {@code clicksByDay} covers the
++     * UTC days from {@code firstDay} through {@code lastDay}, both inclusive.
++     */
++    public ClickStats stats(long linkId, LocalDate firstDay, LocalDate lastDay) {
++        OffsetDateTime windowStart = firstDay.atStartOfDay().atOffset(ZoneOffset.UTC);
++        OffsetDateTime windowEnd = lastDay.plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC);
++        List<Row> rows = jdbc.sql(STATS_SQL)
++                .param("linkId", linkId)
++                .param("windowStart", windowStart)
++                .param("windowEnd", windowEnd)
++                .query(ClickEventStore::mapRow)
++                .list();
++        Row first = rows.getFirst();
++        List<ClickStats.DayCount> days = new ArrayList<>();
++        for (Row row : rows) {
++            if (row.day() != null) {
++                days.add(new ClickStats.DayCount(row.day(), row.clicks()));
++            }
++        }
++        return new ClickStats(first.total(), first.last(), days);
++    }
++
++    private record Row(long total, Instant last, LocalDate day, long clicks) {
++    }
++
++    private static Row mapRow(ResultSet rs, int rowNum) throws SQLException {
++        OffsetDateTime last = rs.getObject("last_click_at", OffsetDateTime.class);
++        return new Row(
++                rs.getLong("total_clicks"),
++                last == null ? null : last.toInstant(),
++                rs.getObject("day", LocalDate.class),
++                rs.getLong("clicks"));
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/analytics/store/ClickStats.java b/shortener/src/main/java/dev/shortener/app/analytics/store/ClickStats.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..9669eed78ed9240e8d5ac5c281f358c34e5b6585
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/analytics/store/ClickStats.java
+@@ -0,0 +1,23 @@
++package dev.shortener.app.analytics.store;
++
++import java.time.Instant;
++import java.time.LocalDate;
++import java.util.List;
++
++/**
++ * Click statistics of one link, read from a single database snapshot.
++ *
++ * @param totalClicks all recorded clicks (lifetime)
++ * @param lastClickAt time of the latest click, {@code null} when there is none
++ * @param clicksByDay clicks per UTC day inside the requested window, ascending, zero days omitted
++ */
++public record ClickStats(long totalClicks, Instant lastClickAt, List<DayCount> clicksByDay) {
++
++    public ClickStats {
++        clicksByDay = List.copyOf(clicksByDay);
++    }
++
++    /** Clicks on one UTC calendar day. */
++    public record DayCount(LocalDate date, long clicks) {
++    }
++}
+diff --git a/shortener/src/main/resources/db/migration/V2__click_events.sql b/shortener/src/main/resources/db/migration/V2__click_events.sql
+new file mode 100644
+index 0000000000000000000000000000000000000000..b09107cc14a56048cc33bfc6cde97ff6af0c6d45
+--- /dev/null
++++ b/shortener/src/main/resources/db/migration/V2__click_events.sql
+@@ -0,0 +1,12 @@
++-- Click analytics (stage 2). One row per recorded click on a successful redirect.
++-- Deliberately minimal: which link, when (UTC), and the referrer's host only. No referrer
++-- path or query, no user agent, no client IP: nothing here identifies a person.
++CREATE TABLE click_event (
++    id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
++    link_id       BIGINT       NOT NULL REFERENCES links (id),
++    occurred_at   TIMESTAMPTZ  NOT NULL,
++    referrer_host VARCHAR(255)
++);
++
++-- Serves both per-link aggregates (count, max) and the per-day window scan.
++CREATE INDEX click_event_link_time ON click_event (link_id, occurred_at);
+diff --git a/shortener/src/main/java/dev/shortener/app/analytics/recording/ClickRecorder.java b/shortener/src/main/java/dev/shortener/app/analytics/recording/ClickRecorder.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..6e80014eecf0b6c5d46ad935ab31b66f61f4e2b6
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/analytics/recording/ClickRecorder.java
+@@ -0,0 +1,209 @@
++package dev.shortener.app.analytics.recording;
++
++import java.time.Clock;
++import java.time.Duration;
++import java.time.Instant;
++import java.time.temporal.ChronoUnit;
++import java.util.concurrent.ArrayBlockingQueue;
++import java.util.concurrent.BlockingQueue;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.atomic.AtomicLong;
++
++import jakarta.annotation.PostConstruct;
++import jakarta.annotation.PreDestroy;
++
++import io.micrometer.core.instrument.Counter;
++import io.micrometer.core.instrument.Gauge;
++import io.micrometer.core.instrument.MeterRegistry;
++import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
++
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
++import org.springframework.beans.factory.ObjectProvider;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.beans.factory.annotation.Value;
++import org.springframework.stereotype.Component;
++
++import dev.shortener.app.analytics.store.ClickEventStore;
++
++/**
++ * Records clicks without making the redirect wait on the database. {@link #record} only
++ * stamps the time, reduces the referrer to its host and offers the click to a bounded
++ * in-memory queue (non-blocking by default); a single writer thread inserts queued clicks one
++ * by one. Nothing is ever retried:
++ * <ul>
++ * <li>a full queue drops the click ({@code shortener.clicks.dropped}, {@code reason=queue_full});</li>
++ * <li>clicks still queued when the application stops, after a short drain, are dropped
++ * ({@code reason=shutdown});</li>
++ * <li>a failed insert is logged and counted ({@code shortener.clicks.failed}).</li>
++ * </ul>
++ * Clicks queued when the process crashes are lost without being counted (documented trade-off).
++ */
++@Component
++public class ClickRecorder {
++
++    /** Writes one click; the production writer is {@link ClickEventStore#insert}. */
++    @FunctionalInterface
++    interface ClickWriter {
++        void write(long linkId, Instant occurredAt, String referrerHost);
++    }
++
++    record Click(long linkId, Instant occurredAt, String referrerHost) {
++    }
++
++    static final String RECORDED = "shortener.clicks.recorded";
++    static final String DROPPED = "shortener.clicks.dropped";
++    static final String FAILED = "shortener.clicks.failed";
++    static final String QUEUED = "shortener.clicks.queued";
++
++    private static final Logger log = LoggerFactory.getLogger(ClickRecorder.class);
++    private static final Duration POLL_INTERVAL = Duration.ofMillis(100);
++
++    private final ClickWriter writer;
++    private final Clock clock;
++    private final BlockingQueue<Click> queue;
++    private final Duration offerTimeout;
++    private final Duration shutdownGrace;
++    private final AtomicLong unfinished = new AtomicLong();
++    private final Counter recorded;
++    private final Counter failed;
++    private final Counter droppedQueueFull;
++    private final Counter droppedShutdown;
++    private final Thread writerThread;
++    private volatile boolean accepting = true;
++    private volatile boolean stopRequested;
++
++    @Autowired
++    public ClickRecorder(ClickEventStore store, Clock clock, ObjectProvider<MeterRegistry> meters,
++            @Value("${shortener.analytics.queue-capacity:10000}") int queueCapacity,
++            @Value("${shortener.analytics.offer-timeout:0ms}") Duration offerTimeout,
++            @Value("${shortener.analytics.shutdown-grace:2s}") Duration shutdownGrace) {
++        this(store::insert, clock, meters.getIfAvailable(SimpleMeterRegistry::new),
++                queueCapacity, offerTimeout, shutdownGrace);
++    }
++
++    ClickRecorder(ClickWriter writer, Clock clock, MeterRegistry meters, int queueCapacity,
++            Duration offerTimeout, Duration shutdownGrace) {
++        if (queueCapacity < 1) {
++            throw new IllegalArgumentException("shortener.analytics.queue-capacity must be at least 1");
++        }
++        this.writer = writer;
++        this.clock = clock;
++        this.queue = new ArrayBlockingQueue<>(queueCapacity);
++        this.offerTimeout = offerTimeout;
++        this.shutdownGrace = shutdownGrace;
++        this.recorded = Counter.builder(RECORDED).description("Clicks stored").register(meters);
++        this.failed = Counter.builder(FAILED).description("Clicks whose insert failed (not retried)")
++                .register(meters);
++        this.droppedQueueFull = Counter.builder(DROPPED).tag("reason", "queue_full")
++                .description("Clicks dropped before storage").register(meters);
++        this.droppedShutdown = Counter.builder(DROPPED).tag("reason", "shutdown")
++                .description("Clicks dropped before storage").register(meters);
++        Gauge.builder(QUEUED, queue, BlockingQueue::size).description("Clicks waiting to be stored")
++                .register(meters);
++        this.writerThread = Thread.ofPlatform().name("click-writer").daemon().unstarted(this::writeLoop);
++    }
++
++    @PostConstruct
++    void start() {
++        writerThread.start();
++    }
++
++    /**
++     * Queues one click for {@code linkId} at the current time. Never touches the database and
++     * never throws for storage reasons; by default never blocks.
++     */
++    public void record(long linkId, String refererHeader) {
++        Click click = new Click(linkId, clock.instant().truncatedTo(ChronoUnit.MICROS),
++                ReferrerHosts.hostOf(refererHeader));
++        if (!accepting) {
++            droppedShutdown.increment();
++            return;
++        }
++        unfinished.incrementAndGet();
++        if (!offer(click)) {
++            unfinished.decrementAndGet();
++            droppedQueueFull.increment();
++            return;
++        }
++        if (!accepting && queue.remove(click)) {
++            // Raced with shutdown after its final drain: count it rather than lose it silently.
++            unfinished.decrementAndGet();
++            droppedShutdown.increment();
++        }
++    }
++
++    private boolean offer(Click click) {
++        if (offerTimeout.isZero() || offerTimeout.isNegative()) {
++            return queue.offer(click);
++        }
++        try {
++            return queue.offer(click, offerTimeout.toNanos(), TimeUnit.NANOSECONDS);
++        } catch (InterruptedException e) {
++            Thread.currentThread().interrupt();
++            return false;
++        }
++    }
++
++    /**
++     * Waits until every accepted click has been written or has failed, for at most
++     * {@code timeout}. A test and operations hook; returns whether the recorder became idle.
++     */
++    public boolean awaitIdle(Duration timeout) throws InterruptedException {
++        long deadline = System.nanoTime() + timeout.toNanos();
++        while (unfinished.get() > 0) {
++            if (System.nanoTime() - deadline >= 0) {
++                return false;
++            }
++            Thread.sleep(5);
++        }
++        return true;
++    }
++
++    private void writeLoop() {
++        while (!stopRequested || !queue.isEmpty()) {
++            Click click;
++            try {
++                click = queue.poll(POLL_INTERVAL.toMillis(), TimeUnit.MILLISECONDS);
++            } catch (InterruptedException e) {
++                return;
++            }
++            if (click == null) {
++                continue;
++            }
++            try {
++                writer.write(click.linkId(), click.occurredAt(), click.referrerHost());
++                recorded.increment();
++            } catch (RuntimeException e) {
++                failed.increment();
++                log.warn("Could not record click for link id {} (not retried): {}", click.linkId(), e.toString());
++            } finally {
++                unfinished.decrementAndGet();
++            }
++            if (Thread.currentThread().isInterrupted()) {
++                return;
++            }
++        }
++    }
++
++    /** Stops accepting clicks, drains for at most the shutdown grace, then counts the rest as dropped. */
++    @PreDestroy
++    void stop() throws InterruptedException {
++        accepting = false;
++        stopRequested = true;
++        writerThread.join(Math.max(1, shutdownGrace.toMillis()));
++        if (writerThread.isAlive()) {
++            writerThread.interrupt();
++            writerThread.join(500);
++        }
++        int dropped = 0;
++        while (queue.poll() != null) {
++            unfinished.decrementAndGet();
++            dropped++;
++        }
++        if (dropped > 0) {
++            droppedShutdown.increment(dropped);
++            log.warn("Dropped {} queued clicks at shutdown", dropped);
++        }
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/analytics/recording/ReferrerHosts.java b/shortener/src/main/java/dev/shortener/app/analytics/recording/ReferrerHosts.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..57a5ebc482fcf4fb78c11d161f62468f6ee90573
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/analytics/recording/ReferrerHosts.java
+@@ -0,0 +1,65 @@
++package dev.shortener.app.analytics.recording;
++
++import java.net.IDN;
++import java.util.Locale;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++
++import dev.shortener.app.analytics.store.ClickEventStore;
++
++/**
++ * Reduces a {@code Referer} header to its host. Path, query, fragment, user info and port are
++ * never kept, so no personal data that a full referrer URL can carry is stored. Anything that
++ * is not an absolute {@code http}/{@code https} URL with a plausible host yields {@code null}.
++ */
++public final class ReferrerHosts {
++
++    private static final Pattern ABSOLUTE_URL =
++            Pattern.compile("^([A-Za-z][A-Za-z0-9+.-]*)://([^/?#\\\\]*)");
++    private static final Pattern HOST_NAME = Pattern.compile("^[a-z0-9-]+(\\.[a-z0-9-]+)*$");
++    private static final Pattern IPV6_LITERAL = Pattern.compile("^\\[[0-9a-f:.]+\\]$");
++
++    private ReferrerHosts() {
++    }
++
++    /** Returns the lower-case host of {@code referer}, or {@code null} when there is no usable one. */
++    public static String hostOf(String referer) {
++        if (referer == null) {
++            return null;
++        }
++        Matcher url = ABSOLUTE_URL.matcher(referer.strip());
++        if (!url.find()) {
++            return null;
++        }
++        String scheme = url.group(1).toLowerCase(Locale.ROOT);
++        if (!scheme.equals("http") && !scheme.equals("https")) {
++            return null;
++        }
++        String authority = url.group(2);
++        String hostAndPort = authority.substring(authority.lastIndexOf('@') + 1);
++        String host;
++        if (hostAndPort.startsWith("[")) {
++            int end = hostAndPort.indexOf(']');
++            if (end < 0) {
++                return null;
++            }
++            host = hostAndPort.substring(0, end + 1).toLowerCase(Locale.ROOT);
++            return IPV6_LITERAL.matcher(host).matches() && fits(host) ? host : null;
++        }
++        int colon = hostAndPort.indexOf(':');
++        host = colon < 0 ? hostAndPort : hostAndPort.substring(0, colon);
++        if (host.endsWith(".")) {
++            host = host.substring(0, host.length() - 1);
++        }
++        try {
++            host = IDN.toASCII(host, IDN.ALLOW_UNASSIGNED).toLowerCase(Locale.ROOT);
++        } catch (IllegalArgumentException notAHost) {
++            return null;
++        }
++        return !host.isEmpty() && HOST_NAME.matcher(host).matches() && fits(host) ? host : null;
++    }
++
++    private static boolean fits(String host) {
++        return host.length() <= ClickEventStore.MAX_REFERRER_HOST_LENGTH;
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/web/RedirectController.java b/shortener/src/main/java/dev/shortener/app/web/RedirectController.java
+index e89006de54e051e7d62a84c7a558ee1aaa705112..d58e8a2eb89a5713a1b30170f34214b374b28742 100644
+--- a/shortener/src/main/java/dev/shortener/app/web/RedirectController.java
++++ b/shortener/src/main/java/dev/shortener/app/web/RedirectController.java
+@@ -3,36 +3,55 @@ package dev.shortener.app.web;
+ import java.net.URI;
+ import java.util.Set;
+ 
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
+ import org.springframework.http.CacheControl;
++import org.springframework.http.HttpHeaders;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.http.ResponseEntity;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestHeader;
+ import org.springframework.web.bind.annotation.RestController;
+ 
++import dev.shortener.app.analytics.recording.ClickRecorder;
+ import dev.shortener.app.link.Link;
+ import dev.shortener.app.link.LinkNotFoundException;
+ import dev.shortener.app.link.LinkService;
+ 
+-/** Public redirect endpoint: {@code GET /{code}}. */
++/**
++ * Public redirect endpoint: {@code GET /{code}}. A successful redirect records one click
++ * asynchronously; recording never delays or fails the redirect. Unknown and malformed codes
++ * (404) record nothing.
++ */
+ @RestController
+ public class RedirectController {
+ 
+     /** First path segments owned by the API and operations endpoints; never short codes. */
+     static final Set<String> RESERVED_SEGMENTS = Set.of("api", "actuator");
+ 
++    private static final Logger log = LoggerFactory.getLogger(RedirectController.class);
++
+     private final LinkService links;
++    private final ClickRecorder clicks;
+ 
+-    public RedirectController(LinkService links) {
++    public RedirectController(LinkService links, ClickRecorder clicks) {
+         this.links = links;
++        this.clicks = clicks;
+     }
+ 
+     @GetMapping("/{code}")
+-    public ResponseEntity<Void> redirect(@PathVariable String code) {
++    public ResponseEntity<Void> redirect(@PathVariable String code,
++            @RequestHeader(name = HttpHeaders.REFERER, required = false) String referer) {
+         if (RESERVED_SEGMENTS.contains(code)) {
+             throw new LinkNotFoundException();
+         }
+         Link link = links.get(code);
++        try {
++            clicks.record(link.id(), referer);
++        } catch (RuntimeException e) {
++            log.warn("Click not recorded for code={}: {}", code, e.toString());
++        }
+         return ResponseEntity.status(HttpStatus.FOUND)
+                 .location(URI.create(link.url()))
+                 .cacheControl(CacheControl.noStore())
+diff --git a/shortener/src/main/java/dev/shortener/app/analytics/stats/ClickStatsController.java b/shortener/src/main/java/dev/shortener/app/analytics/stats/ClickStatsController.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a58f780ae4bb5202433d8ec0e7a84494f5d1d52
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/analytics/stats/ClickStatsController.java
+@@ -0,0 +1,25 @@
++package dev.shortener.app.analytics.stats;
++
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RestController;
++
++/**
++ * {@code GET /api/links/{code}/stats}. Unknown or malformed codes raise
++ * {@link dev.shortener.app.link.LinkNotFoundException}, which the global problem handler maps
++ * to {@code 404}; malformed codes are rejected before any SQL.
++ */
++@RestController
++public class ClickStatsController {
++
++    private final ClickStatsService service;
++
++    public ClickStatsController(ClickStatsService service) {
++        this.service = service;
++    }
++
++    @GetMapping("/api/links/{code}/stats")
++    public ClickStatsResponse stats(@PathVariable String code) {
++        return ClickStatsResponse.of(service.statsFor(code));
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/analytics/stats/ClickStatsResponse.java b/shortener/src/main/java/dev/shortener/app/analytics/stats/ClickStatsResponse.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..2d259b99d04d3b38deb97b92714066c325c04755
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/analytics/stats/ClickStatsResponse.java
+@@ -0,0 +1,27 @@
++package dev.shortener.app.analytics.stats;
++
++import java.util.List;
++
++import dev.shortener.app.analytics.store.ClickStats;
++
++/**
++ * JSON body of {@code GET /api/links/{code}/stats}. {@code lastClickAt} is ISO-8601 UTC or
++ * {@code null}; {@code clicksByDay} is ascending and omits days without clicks.
++ */
++public record ClickStatsResponse(String code, long totalClicks, String lastClickAt, List<Day> clicksByDay) {
++
++    /** Clicks on one UTC day, {@code date} as {@code YYYY-MM-DD}. */
++    public record Day(String date, long clicks) {
++    }
++
++    static ClickStatsResponse of(ClickStatsService.LinkStats linkStats) {
++        ClickStats stats = linkStats.stats();
++        return new ClickStatsResponse(
++                linkStats.code(),
++                stats.totalClicks(),
++                stats.lastClickAt() == null ? null : stats.lastClickAt().toString(),
++                stats.clicksByDay().stream()
++                        .map(day -> new Day(day.date().toString(), day.clicks()))
++                        .toList());
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/analytics/stats/ClickStatsService.java b/shortener/src/main/java/dev/shortener/app/analytics/stats/ClickStatsService.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..493e93f26eafef554a1cc1d0ea948d9469b0650b
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/analytics/stats/ClickStatsService.java
+@@ -0,0 +1,51 @@
++package dev.shortener.app.analytics.stats;
++
++import java.time.Clock;
++import java.time.LocalDate;
++import java.time.ZoneOffset;
++
++import org.springframework.stereotype.Service;
++
++import dev.shortener.app.analytics.store.ClickEventStore;
++import dev.shortener.app.analytics.store.ClickStats;
++import dev.shortener.app.link.Link;
++import dev.shortener.app.link.LinkService;
++
++/** Per-link click statistics with a 30-day per-day window. */
++@Service
++public class ClickStatsService {
++
++    /** Days in the per-day window: today (UTC) and the 29 days before it. */
++    public static final int WINDOW_DAYS = 30;
++
++    private final LinkService links;
++    private final ClickEventStore store;
++    private final Clock clock;
++
++    public ClickStatsService(LinkService links, ClickEventStore store, Clock clock) {
++        this.links = links;
++        this.store = store;
++        this.clock = clock;
++    }
++
++    /**
++     * Returns the statistics for {@code code}.
++     *
++     * @throws dev.shortener.app.link.LinkNotFoundException if the code is malformed or unknown
++     */
++    public LinkStats statsFor(String code) {
++        Link link = links.get(code);
++        LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
++        ClickStats stats = store.stats(link.id(), firstDayOfWindow(today), today);
++        return new LinkStats(link.code(), stats);
++    }
++
++    /** First UTC day of the window that ends with {@code today}. */
++    public static LocalDate firstDayOfWindow(LocalDate today) {
++        return today.minusDays(WINDOW_DAYS - 1);
++    }
++
++    /** A link's code together with its statistics. */
++    public record LinkStats(String code, ClickStats stats) {
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/analytics/ClickAnalyticsIntegrationTest.java b/shortener/src/test/java/dev/shortener/app/analytics/ClickAnalyticsIntegrationTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..fcbdb55f58d484ef9bd0ed5212effb40ae7a06ee
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/analytics/ClickAnalyticsIntegrationTest.java
+@@ -0,0 +1,415 @@
++package dev.shortener.app.analytics;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import java.sql.Connection;
++import java.sql.PreparedStatement;
++import java.sql.Statement;
++import java.time.Clock;
++import java.time.Duration;
++import java.time.Instant;
++import java.time.LocalDate;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.time.temporal.ChronoUnit;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Map;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import java.util.concurrent.Future;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.atomic.AtomicBoolean;
++
++import javax.sql.DataSource;
++
++import io.micrometer.core.instrument.Counter;
++import io.micrometer.core.instrument.MeterRegistry;
++
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.http.MediaType;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
++
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++
++import dev.shortener.app.analytics.recording.ClickRecorder;
++import dev.shortener.app.analytics.stats.ClickStatsService;
++import dev.shortener.app.analytics.store.ClickEventStore;
++import dev.shortener.app.analytics.store.ClickStats;
++import dev.shortener.app.web.IntegrationTest;
++
++/**
++ * Click recording and statistics against a real PostgreSQL database. Asynchronous writes are
++ * awaited with {@link ClickRecorder#awaitIdle} or a bounded poll, never an open-ended sleep.
++ */
++@IntegrationTest
++class ClickAnalyticsIntegrationTest {
++
++    private static final Duration VISIBLE_WITHIN = Duration.ofSeconds(5);
++    private static final String PROBLEM_JSON = "application/problem+json";
++
++    @Autowired
++    MockMvc mvc;
++
++    @Autowired
++    JsonMapper json;
++
++    @Autowired
++    JdbcClient jdbc;
++
++    @Autowired
++    DataSource dataSource;
++
++    @Autowired
++    ClickRecorder recorder;
++
++    @Autowired
++    ClickEventStore store;
++
++    @Autowired
++    MeterRegistry meters;
++
++    @Autowired
++    Clock clock;
++
++    @BeforeEach
++    void recorderIsIdle() throws Exception {
++        assertThat(recorder.awaitIdle(VISIBLE_WITHIN)).isTrue();
++    }
++
++    // ---- counting ------------------------------------------------------------------------
++
++    @Test
++    void eachRedirectCountsOnceAndAppearsInStatsWithin5Seconds() throws Exception {
++        Created link = create("https://example.com/counted");
++        Instant before = Instant.now().truncatedTo(ChronoUnit.MICROS);
++        for (int i = 0; i < 3; i++) {
++            mvc.perform(get("/" + link.code())).andExpect(status().isFound());
++        }
++
++        JsonNode stats = pollStatsUntilTotal(link.code(), 3);
++        assertThat(stats.get("code").stringValue()).isEqualTo(link.code());
++        Instant last = Instant.parse(stats.get("lastClickAt").stringValue());
++        assertThat(stats.get("lastClickAt").stringValue()).endsWith("Z");
++        assertThat(last).isBetween(before, Instant.now());
++        assertThat(stats.get("clicksByDay")).hasSize(1);
++        assertThat(stats.get("clicksByDay").get(0).get("date").stringValue())
++                .isEqualTo(LocalDate.ofInstant(last, ZoneOffset.UTC).toString());
++        assertThat(stats.get("clicksByDay").get(0).get("clicks").asLong()).isEqualTo(3);
++
++        assertThat(recorder.awaitIdle(VISIBLE_WITHIN)).isTrue();
++        assertThat(rowsFor(link.id())).as("no late extra click").isEqualTo(3);
++    }
++
++    @Test
++    void linkWithoutClicksHasEmptyStats() throws Exception {
++        Created link = create("https://example.com/quiet");
++        mvc.perform(get("/api/links/" + link.code() + "/stats"))
++                .andExpect(status().isOk())
++                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
++                .andExpect(content().json("{\"code\":\"" + link.code()
++                        + "\",\"totalClicks\":0,\"lastClickAt\":null,\"clicksByDay\":[]}",
++                        org.springframework.test.json.JsonCompareMode.STRICT));
++    }
++
++    @Test
++    void statsOfUnknownOrMalformedCodeIs404Problem() throws Exception {
++        for (String code : List.of("Zz9Zz9Q", "short", "bad-cod")) {
++            mvc.perform(get("/api/links/" + code + "/stats"))
++                    .andExpect(status().isNotFound())
++                    .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
++                    .andExpect(jsonPath("$.status").value(404))
++                    .andExpect(jsonPath("$.title").isNotEmpty());
++        }
++    }
++
++    @Test
++    void notFoundRedirectsAndMetadataReadsRecordNoClick() throws Exception {
++        Created link = create("https://example.com/metadata");
++        long totalBefore = allRows();
++
++        mvc.perform(get("/api/links/" + link.code())).andExpect(status().isOk());
++        mvc.perform(get("/api/links/" + link.code() + "/stats")).andExpect(status().isOk());
++        mvc.perform(get("/Zz9Zz9Q")).andExpect(status().isNotFound());
++        mvc.perform(get("/bad-cod")).andExpect(status().isNotFound());
++        mvc.perform(get("/api")).andExpect(status().isNotFound());
++
++        assertThat(recorder.awaitIdle(VISIBLE_WITHIN)).isTrue();
++        assertThat(rowsFor(link.id())).isZero();
++        assertThat(allRows()).isEqualTo(totalBefore);
++    }
++
++    // ---- privacy -------------------------------------------------------------------------
++
++    @Test
++    void storesReferrerHostOnly() throws Exception {
++        Created link = create("https://example.com/privacy");
++        redirect(link, "https://alice:hunter2@News.Example.COM:8443/u/alice/inbox?email=alice%40mail.example#x");
++        redirect(link, null);
++        redirect(link, "not a url at all");
++        redirect(link, "android-app://com.example.app/path");
++        assertThat(recorder.awaitIdle(VISIBLE_WITHIN)).isTrue();
++
++        List<String> hosts = jdbc.sql("SELECT referrer_host FROM click_event WHERE link_id = :id ORDER BY id")
++                .param("id", link.id()).query(String.class).list();
++        assertThat(hosts).containsExactly("news.example.com", null, null, null);
++
++        List<String> columns = jdbc.sql("""
++                        SELECT column_name FROM information_schema.columns
++                        WHERE table_schema = 'public' AND table_name = 'click_event' ORDER BY column_name""")
++                .query(String.class).list();
++        assertThat(columns).containsExactly("id", "link_id", "occurred_at", "referrer_host");
++
++        long leaking = jdbc.sql("""
++                        SELECT count(*) FROM click_event
++                        WHERE referrer_host ~ '[/?#@: ]' OR referrer_host ILIKE '%alice%'""")
++                .query(Long.class).single();
++        assertThat(leaking).isZero();
++    }
++
++    // ---- 30-day window -------------------------------------------------------------------
++
++    @Test
++    void windowIncludesDay29AndExcludesDay30ButTotalsAreLifetime() throws Exception {
++        for (int attempt = 1; ; attempt++) {
++            LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
++            Created link = create("https://example.com/window");
++            LocalDate day29 = today.minusDays(29);
++            LocalDate day30 = today.minusDays(30);
++            Instant todayStart = today.atStartOfDay().toInstant(ZoneOffset.UTC);
++            insertClick(link.id(), todayStart, "a.example");
++            insertClick(link.id(), todayStart.plusMillis(1), null);
++            insertClick(link.id(), day29.atStartOfDay().toInstant(ZoneOffset.UTC), null);
++            insertClick(link.id(), day30.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).minusNanos(1000), null);
++            insertClick(link.id(), today.minusDays(400).atStartOfDay().toInstant(ZoneOffset.UTC), null);
++
++            JsonNode stats = stats(link.code());
++            if (!today.equals(LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC)) && attempt == 1) {
++                continue; // crossed UTC midnight mid-test; the window moved, so repeat once
++            }
++            assertThat(stats.get("totalClicks").asLong()).isEqualTo(5);
++            assertThat(stats.get("lastClickAt").stringValue()).isEqualTo(todayStart.plusMillis(1).toString());
++            assertThat(json.writeValueAsString(stats.get("clicksByDay"))).isEqualTo(
++                    "[{\"date\":\"" + day29 + "\",\"clicks\":1},{\"date\":\"" + today + "\",\"clicks\":2}]");
++            return;
++        }
++    }
++
++    @Test
++    void storeWindowBoundsAreInclusiveUtcDays() {
++        Created link = createQuietly("https://example.com/store-window");
++        LocalDate first = LocalDate.parse("2026-01-01");
++        LocalDate last = LocalDate.parse("2026-01-30");
++        insertClick(link.id(), Instant.parse("2025-12-31T23:59:59.999999Z"), null);
++        insertClick(link.id(), Instant.parse("2026-01-01T00:00:00Z"), null);
++        insertClick(link.id(), Instant.parse("2026-01-30T23:59:59.999999Z"), null);
++        insertClick(link.id(), Instant.parse("2026-01-30T23:59:59.999999Z"), null);
++        insertClick(link.id(), Instant.parse("2026-01-31T00:00:00Z"), null);
++
++        ClickStats stats = store.stats(link.id(), first, last);
++        assertThat(stats.totalClicks()).isEqualTo(5);
++        assertThat(stats.lastClickAt()).isEqualTo(Instant.parse("2026-01-31T00:00:00Z"));
++        assertThat(stats.clicksByDay()).containsExactly(
++                new ClickStats.DayCount(first, 1), new ClickStats.DayCount(last, 2));
++        assertThat(ClickStatsService.firstDayOfWindow(last)).isEqualTo(first);
++    }
++
++    // ---- consistency ---------------------------------------------------------------------
++
++    @Test
++    void statsAreOneConsistentSnapshotUnderConcurrentInserts() throws Exception {
++        Created link = createQuietly("https://example.com/concurrent");
++        int batch = 5;
++        LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
++        Instant base = today.atStartOfDay().toInstant(ZoneOffset.UTC);
++        AtomicBoolean stop = new AtomicBoolean();
++        ExecutorService pool = Executors.newFixedThreadPool(2);
++        try {
++            Future<Integer> writer = pool.submit(() -> {
++                int batches = 0;
++                try (Connection connection = dataSource.getConnection()) {
++                    connection.setAutoCommit(false);
++                    try (PreparedStatement insert = connection.prepareStatement(
++                            "INSERT INTO click_event (link_id, occurred_at, referrer_host) VALUES (?, ?, NULL)")) {
++                        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
++                        while (!stop.get() && System.nanoTime() < deadline) {
++                            for (int i = 0; i < batch; i++) {
++                                insert.setLong(1, link.id());
++                                insert.setObject(2, OffsetDateTime.ofInstant(
++                                        base.plusMillis(batches * batch + i), ZoneOffset.UTC));
++                                insert.addBatch();
++                            }
++                            insert.executeBatch();
++                            connection.commit();
++                            batches++;
++                        }
++                    }
++                }
++                return batches;
++            });
++            Future<Integer> reader = pool.submit(() -> {
++                int reads = 0;
++                while (!writer.isDone()) {
++                    ClickStats stats = store.stats(link.id(), ClickStatsService.firstDayOfWindow(today), today);
++                    long windowed = stats.clicksByDay().stream().mapToLong(ClickStats.DayCount::clicks).sum();
++                    assertThat(stats.totalClicks() % batch).as("whole transactions only").isZero();
++                    assertThat(windowed).as("window and total from one snapshot").isEqualTo(stats.totalClicks());
++                    if (stats.totalClicks() > 0) {
++                        long expectedLastMillis = stats.totalClicks() - 1;
++                        assertThat(stats.lastClickAt()).isEqualTo(base.plusMillis(expectedLastMillis));
++                    } else {
++                        assertThat(stats.lastClickAt()).isNull();
++                    }
++                    reads++;
++                }
++                return reads;
++            });
++            int reads = reader.get(30, TimeUnit.SECONDS);
++            int batches = writer.get(30, TimeUnit.SECONDS);
++            assertThat(batches).isPositive();
++            assertThat(reads).isGreaterThan(1);
++            assertThat(store.stats(link.id(), ClickStatsService.firstDayOfWindow(today), today).totalClicks())
++                    .isEqualTo((long) batches * batch);
++        } finally {
++            stop.set(true);
++            pool.shutdownNow();
++            assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
++        }
++    }
++
++    // ---- isolation of the redirect from the click store ----------------------------------
++
++    @Test
++    void redirectStaysFastWhileClickTableIsExclusivelyLocked() throws Exception {
++        Created link = create("https://example.com/locked");
++        long worstMs;
++        try (Connection locker = dataSource.getConnection()) {
++            locker.setAutoCommit(false);
++            try (Statement statement = locker.createStatement()) {
++                statement.execute("SET LOCAL lock_timeout = '5s'");
++                statement.execute("LOCK TABLE click_event IN ACCESS EXCLUSIVE MODE");
++            }
++            worstMs = 0;
++            for (int i = 0; i < 5; i++) {
++                long started = System.nanoTime();
++                mvc.perform(get("/" + link.code())).andExpect(status().isFound());
++                worstMs = Math.max(worstMs, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
++            }
++            assertThat(recorder.awaitIdle(Duration.ofMillis(300)))
++                    .as("the writer is blocked by the lock, the redirects were not").isFalse();
++            locker.rollback();
++        }
++        System.out.printf("redirect latency with ACCESS EXCLUSIVE lock held on click_event: worst %d ms%n", worstMs);
++        assertThat(worstMs).as("worst redirect latency under lock (contract allows 3000 ms)").isLessThan(1000);
++
++        assertThat(recorder.awaitIdle(VISIBLE_WITHIN)).isTrue();
++        assertThat(rowsFor(link.id())).as("queued clicks written once the lock is released").isEqualTo(5);
++    }
++
++    @Test
++    void failedInsertsDoNotFailRedirectsAndAreCountedNotRetried() throws Exception {
++        Created link = create("https://example.com/failing");
++        double failedBefore = failedCount();
++        jdbc.sql("ALTER TABLE click_event ADD CONSTRAINT click_event_reject_all CHECK (false) NOT VALID").update();
++        try {
++            for (int i = 0; i < 3; i++) {
++                long started = System.nanoTime();
++                mvc.perform(get("/" + link.code())).andExpect(status().isFound());
++                assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)).isLessThan(1000);
++            }
++            assertThat(recorder.awaitIdle(VISIBLE_WITHIN)).isTrue();
++            assertThat(failedCount() - failedBefore).as("each attempted insert failed and was counted").isEqualTo(3);
++            assertThat(rowsFor(link.id())).isZero();
++        } finally {
++            jdbc.sql("ALTER TABLE click_event DROP CONSTRAINT IF EXISTS click_event_reject_all").update();
++        }
++
++        mvc.perform(get("/" + link.code())).andExpect(status().isFound());
++        assertThat(recorder.awaitIdle(VISIBLE_WITHIN)).isTrue();
++        assertThat(rowsFor(link.id())).as("only the click after recovery; failed ones not retried").isEqualTo(1);
++        assertThat(stats(link.code()).get("totalClicks").asLong()).isEqualTo(1);
++    }
++
++    // ---- helpers -------------------------------------------------------------------------
++
++    private record Created(long id, String code) {
++    }
++
++    private Created create(String url) throws Exception {
++        String body = mvc.perform(post("/api/links").contentType(MediaType.APPLICATION_JSON)
++                        .content(json.writeValueAsString(Map.of("url", url))))
++                .andExpect(status().isCreated())
++                .andReturn().getResponse().getContentAsString();
++        String code = json.readTree(body).get("code").stringValue();
++        long id = jdbc.sql("SELECT id FROM links WHERE code = :code").param("code", code).query(Long.class).single();
++        return new Created(id, code);
++    }
++
++    private Created createQuietly(String url) {
++        try {
++            return create(url);
++        } catch (Exception e) {
++            throw new IllegalStateException(e);
++        }
++    }
++
++    private void redirect(Created link, String referer) throws Exception {
++        MockHttpServletRequestBuilder request = get("/" + link.code());
++        if (referer != null) {
++            request = request.header("Referer", referer);
++        }
++        mvc.perform(request).andExpect(status().isFound());
++    }
++
++    private JsonNode stats(String code) throws Exception {
++        String body = mvc.perform(get("/api/links/" + code + "/stats"))
++                .andExpect(status().isOk())
++                .andReturn().getResponse().getContentAsString();
++        return json.readTree(body);
++    }
++
++    /** Bounded poll: fails if the expected total is not visible within 5 seconds. */
++    private JsonNode pollStatsUntilTotal(String code, long expected) throws Exception {
++        long deadline = System.nanoTime() + VISIBLE_WITHIN.toNanos();
++        while (true) {
++            JsonNode stats = stats(code);
++            if (stats.get("totalClicks").asLong() == expected || System.nanoTime() > deadline) {
++                assertThat(stats.get("totalClicks").asLong()).as("clicks visible within 5 s").isEqualTo(expected);
++                return stats;
++            }
++            Thread.sleep(20);
++        }
++    }
++
++    private void insertClick(long linkId, Instant at, String host) {
++        jdbc.sql("INSERT INTO click_event (link_id, occurred_at, referrer_host) VALUES (:id, :at, :host)")
++                .param("id", linkId)
++                .param("at", OffsetDateTime.ofInstant(at, ZoneOffset.UTC))
++                .param("host", host)
++                .update();
++    }
++
++    private long rowsFor(long linkId) {
++        return jdbc.sql("SELECT count(*) FROM click_event WHERE link_id = :id")
++                .param("id", linkId).query(Long.class).single();
++    }
++
++    private long allRows() {
++        return jdbc.sql("SELECT count(*) FROM click_event").query(Long.class).single();
++    }
++
++    private double failedCount() {
++        Counter counter = meters.find("shortener.clicks.failed").counter();
++        return counter == null ? 0 : counter.count();
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/analytics/recording/ClickRecorderTest.java b/shortener/src/test/java/dev/shortener/app/analytics/recording/ClickRecorderTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ee3989fa768a897681b4e37a77dcc3aeddbdf58
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/analytics/recording/ClickRecorderTest.java
+@@ -0,0 +1,170 @@
++package dev.shortener.app.analytics.recording;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import java.time.Clock;
++import java.time.Duration;
++import java.time.Instant;
++import java.time.ZoneOffset;
++import java.util.List;
++import java.util.concurrent.CopyOnWriteArrayList;
++import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.atomic.AtomicInteger;
++
++import io.micrometer.core.instrument.MeterRegistry;
++import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
++
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++
++class ClickRecorderTest {
++
++    private static final Instant NOW = Instant.parse("2026-05-04T10:15:30.123456789Z");
++    private static final Duration WAIT = Duration.ofSeconds(5);
++
++    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
++    private final MeterRegistry meters = new SimpleMeterRegistry();
++    private final List<ClickRecorder.Click> written = new CopyOnWriteArrayList<>();
++    private final CountDownLatch release = new CountDownLatch(1);
++    private final CountDownLatch writerEntered = new CountDownLatch(1);
++    private ClickRecorder recorder;
++
++    @AfterEach
++    void stopRecorder() throws InterruptedException {
++        release.countDown();
++        if (recorder != null) {
++            recorder.stop();
++        }
++    }
++
++    private ClickRecorder start(ClickRecorder.ClickWriter writer, int capacity, Duration grace) {
++        recorder = new ClickRecorder(writer, clock, meters, capacity, Duration.ZERO, grace);
++        recorder.start();
++        return recorder;
++    }
++
++    private void collect(long linkId, Instant at, String host) {
++        written.add(new ClickRecorder.Click(linkId, at, host));
++    }
++
++    /** Writer that blocks on {@link #release} until the test lets it go. */
++    private void blockingCollect(long linkId, Instant at, String host) {
++        writerEntered.countDown();
++        try {
++            release.await();
++        } catch (InterruptedException e) {
++            Thread.currentThread().interrupt();
++            throw new IllegalStateException("interrupted while writing");
++        }
++        collect(linkId, at, host);
++    }
++
++    private double count(String name, String... tags) {
++        var counter = meters.find(name).tags(tags).counter();
++        return counter == null ? 0 : counter.count();
++    }
++
++    @Test
++    void writesEachClickOnceWithUtcTimeAndReferrerHostOnly() throws Exception {
++        start(this::collect, 100, Duration.ofSeconds(1));
++        recorder.record(7, "https://user:pw@Ref.Example.com:8443/secret/path?email=a@b.c");
++        recorder.record(7, null);
++        recorder.record(8, "garbage");
++
++        assertThat(recorder.awaitIdle(WAIT)).isTrue();
++        Instant micros = Instant.parse("2026-05-04T10:15:30.123456Z");
++        assertThat(written).containsExactly(
++                new ClickRecorder.Click(7, micros, "ref.example.com"),
++                new ClickRecorder.Click(7, micros, null),
++                new ClickRecorder.Click(8, micros, null));
++        assertThat(count(ClickRecorder.RECORDED)).isEqualTo(3);
++        assertThat(count(ClickRecorder.FAILED)).isZero();
++    }
++
++    @Test
++    void fullQueueDropsWithoutBlockingAndCountsTheDrop() throws Exception {
++        start(this::blockingCollect, 2, Duration.ofSeconds(1));
++        recorder.record(1, null);
++        assertThat(writerEntered.await(5, TimeUnit.SECONDS)).isTrue();
++        recorder.record(2, null);
++        recorder.record(3, null);
++
++        long started = System.nanoTime();
++        for (int i = 0; i < 50; i++) {
++            recorder.record(4, null);
++        }
++        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
++
++        assertThat(elapsedMs).as("50 offers to a full queue").isLessThan(500);
++        assertThat(count(ClickRecorder.DROPPED, "reason", "queue_full")).isEqualTo(50);
++        assertThat(recorder.awaitIdle(Duration.ofMillis(50))).as("writer still blocked").isFalse();
++
++        release.countDown();
++        assertThat(recorder.awaitIdle(WAIT)).isTrue();
++        assertThat(written).extracting(ClickRecorder.Click::linkId).containsExactly(1L, 2L, 3L);
++        assertThat(count(ClickRecorder.RECORDED)).isEqualTo(3);
++    }
++
++    @Test
++    void failedInsertIsCountedAndNotRetried() throws Exception {
++        AtomicInteger attempts = new AtomicInteger();
++        start((linkId, at, host) -> {
++            if (attempts.incrementAndGet() == 1) {
++                throw new IllegalStateException("simulated constraint violation");
++            }
++            collect(linkId, at, host);
++        }, 10, Duration.ofSeconds(1));
++
++        recorder.record(1, null);
++        assertThat(recorder.awaitIdle(WAIT)).isTrue();
++        assertThat(count(ClickRecorder.FAILED)).isEqualTo(1);
++        assertThat(written).isEmpty();
++
++        recorder.record(2, null);
++        assertThat(recorder.awaitIdle(WAIT)).isTrue();
++        assertThat(attempts).hasValue(2);
++        assertThat(written).extracting(ClickRecorder.Click::linkId).containsExactly(2L);
++        assertThat(count(ClickRecorder.RECORDED)).isEqualTo(1);
++    }
++
++    @Test
++    void shutdownDrainsWithinGrace() throws Exception {
++        start(this::collect, 100, Duration.ofSeconds(2));
++        for (int i = 0; i < 20; i++) {
++            recorder.record(i, null);
++        }
++        recorder.stop();
++        assertThat(written).hasSize(20);
++        assertThat(count(ClickRecorder.DROPPED, "reason", "shutdown")).isZero();
++    }
++
++    @Test
++    void shutdownCountsClicksItCouldNotDrainAndClicksAfterStop() throws Exception {
++        start(this::blockingCollect, 100, Duration.ofMillis(100));
++        recorder.record(1, null);
++        assertThat(writerEntered.await(5, TimeUnit.SECONDS)).isTrue();
++        for (int i = 0; i < 4; i++) {
++            recorder.record(2, null);
++        }
++
++        recorder.stop();
++        assertThat(count(ClickRecorder.DROPPED, "reason", "shutdown")).isEqualTo(4);
++        assertThat(count(ClickRecorder.FAILED)).as("the interrupted in-flight write").isEqualTo(1);
++
++        recorder.record(3, null);
++        assertThat(count(ClickRecorder.DROPPED, "reason", "shutdown")).isEqualTo(5);
++        assertThat(written).isEmpty();
++        assertThat(recorder.awaitIdle(Duration.ofMillis(100))).isTrue();
++    }
++
++    @Test
++    void queueGaugeReportsWaitingClicks() throws Exception {
++        start(this::blockingCollect, 10, Duration.ofMillis(100));
++        recorder.record(1, null);
++        assertThat(writerEntered.await(5, TimeUnit.SECONDS)).isTrue();
++        recorder.record(2, null);
++        recorder.record(3, null);
++        assertThat(meters.find(ClickRecorder.QUEUED).gauge().value()).isEqualTo(2);
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/analytics/recording/ReferrerHostsTest.java b/shortener/src/test/java/dev/shortener/app/analytics/recording/ReferrerHostsTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..d7d464a81482ecdeefa9d0e0c7886e325342c23b
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/analytics/recording/ReferrerHostsTest.java
+@@ -0,0 +1,54 @@
++package dev.shortener.app.analytics.recording;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.CsvSource;
++import org.junit.jupiter.params.provider.NullAndEmptySource;
++import org.junit.jupiter.params.provider.ValueSource;
++
++class ReferrerHostsTest {
++
++    @ParameterizedTest
++    @CsvSource({
++            "https://news.example.com/article?id=42, news.example.com",
++            "http://Example.COM, example.com",
++            "https://user:secret@example.org:8443/p/a/t/h?q=mail%40x.com#frag, example.org",
++            "https://example.com./x, example.com",
++            "HTTPS://sub.Example.com:443?q=1, sub.example.com",
++            "https://example.com#only-fragment, example.com",
++            "https://bücher.example/path with spaces?x=y z, xn--bcher-kva.example",
++            "'  https://padded.example/  ', padded.example",
++            "http://192.0.2.10:8080/admin, 192.0.2.10",
++            "http://[2001:DB8::1]:8080/x, [2001:db8::1]",
++    })
++    void keepsOnlyTheHost(String referer, String expectedHost) {
++        assertThat(ReferrerHosts.hostOf(referer)).isEqualTo(expectedHost);
++    }
++
++    @ParameterizedTest
++    @NullAndEmptySource
++    @ValueSource(strings = {
++            "not a url",
++            "/relative/path?q=1",
++            "//example.com/protocol-relative",
++            "android-app://com.example.app/",
++            "ftp://files.example.com/x",
++            "javascript:alert(1)",
++            "https:///no-host",
++            "https://exa mple.com/",
++            "https://exa_mple.com/",
++            "http://[unterminated/x",
++    })
++    void rejectsUnusableReferrers(String referer) {
++        assertThat(ReferrerHosts.hostOf(referer)).as("host of %s", referer).isNull();
++    }
++
++    @org.junit.jupiter.api.Test
++    void rejectsHostsLongerThanTheColumn() {
++        String longHost = "a".repeat(63) + "." + "b".repeat(63) + "." + "c".repeat(63) + "." + "d".repeat(63) + ".example";
++        assertThat(ReferrerHosts.hostOf("https://" + longHost + "/")).isNull();
++        String fitting = "a".repeat(63) + "." + "b".repeat(63) + ".example";
++        assertThat(ReferrerHosts.hostOf("https://" + fitting + "/")).isEqualTo(fitting);
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/analytics/stats/ClickStatsServiceTest.java b/shortener/src/test/java/dev/shortener/app/analytics/stats/ClickStatsServiceTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..6fe060f65782ca4433d3b3116cc708443d54fb22
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/analytics/stats/ClickStatsServiceTest.java
+@@ -0,0 +1,27 @@
++package dev.shortener.app.analytics.stats;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import java.time.LocalDate;
++import java.time.temporal.ChronoUnit;
++
++import org.junit.jupiter.api.Test;
++
++class ClickStatsServiceTest {
++
++    @Test
++    void windowIsTodayAndThe29DaysBefore() {
++        LocalDate today = LocalDate.parse("2026-03-30");
++        LocalDate first = ClickStatsService.firstDayOfWindow(today);
++        assertThat(first).isEqualTo(LocalDate.parse("2026-03-01"));
++        assertThat(ChronoUnit.DAYS.between(first, today) + 1).isEqualTo(30);
++    }
++
++    @Test
++    void windowCrossesMonthAndLeapDay() {
++        assertThat(ClickStatsService.firstDayOfWindow(LocalDate.parse("2028-03-01")))
++                .isEqualTo(LocalDate.parse("2028-02-01"));
++        assertThat(ClickStatsService.firstDayOfWindow(LocalDate.parse("2027-01-15")))
++                .isEqualTo(LocalDate.parse("2026-12-17"));
++    }
++}
+diff --git a/docs/shortener/README.md b/docs/shortener/README.md
+index db6537d23123b74f1bdc0180a4599ddaaa9c0b8e..9bdde981f6b340664b43fab1e57e058f83bfafb8 100644
+--- a/docs/shortener/README.md
++++ b/docs/shortener/README.md
+@@ -57,7 +57,8 @@ curl -si localhost:8080/aZ3kQ9x     # 302, Location: https://example.com/some/lo
+ |---|---|
+ | `POST /api/links` | create a link; `201` with `Location: /api/links/{code}` |
+ | `GET /api/links/{code}` | read a link |
+-| `GET /{code}` | `302` redirect with `Cache-Control: no-store` |
++| `GET /{code}` | `302` redirect with `Cache-Control: no-store`; records one click |
++| `GET /api/links/{code}/stats` | click statistics of a link (see [Click analytics](#click-analytics)) |
+ | `GET /actuator/health` | liveness including a database check (`503` when the DB is down) |
+ 
+ Every error is `application/problem+json` (RFC 9457) with `status`, `title`, `detail` and a
+@@ -71,6 +72,9 @@ machine-readable `code`: `invalid_url`, `malformed_request`, `request_too_large`
+ | `dev.shortener.app.code` | code format and the `SecureRandom` generator; plain Java, no Spring |
+ | `dev.shortener.app.link` | domain: validation, creation with collision retry, lookup, JDBC repository |
+ | `dev.shortener.app.web` | HTTP: controllers, bounded JSON body reading, problem responses |
++| `dev.shortener.app.analytics.store` | JDBC access to `click_event`: insert, single-statement statistics |
++| `dev.shortener.app.analytics.recording` | referrer reduction, bounded queue and the single click writer |
++| `dev.shortener.app.analytics.stats` | `GET /api/links/{code}/stats` and its 30-day window |
+ 
+ ## Design decisions and trade-offs
+ 
+@@ -107,3 +111,71 @@ first segments `api` and `actuator` never resolve as codes.
+ 
+ **Logging.** Only short codes are logged at `INFO`; destination URLs (whose query strings can
+ carry tokens or personal data) are never logged.
++
++## Click analytics
++
++Every successful redirect (`302`) records one click. `404` redirects (unknown, malformed or
++reserved codes) and the metadata endpoints (`GET /api/links/{code}`, `.../stats`) record
++nothing.
++
++```bash
++curl -s localhost:8080/api/links/aZ3kQ9x/stats
++# {"code":"aZ3kQ9x","totalClicks":12,"lastClickAt":"2026-12-11T09:30:12.345678Z",
++#  "clicksByDay":[{"date":"2026-12-10","clicks":5},{"date":"2026-12-11","clicks":7}]}
++```
++
++- `totalClicks` and `lastClickAt` cover every recorded click (lifetime); `lastClickAt` is
++  `null` when there is none.
++- `clicksByDay` covers the last 30 UTC days: today and the 29 days before it. A click 30 days
++  before today is outside. Days without clicks are omitted; dates ascend.
++- The three values come from one SQL statement, so they always describe the same snapshot
++  even while clicks are being written (`clicksByDay` never sums to more than `totalClicks`).
++- Unknown code: `404` problem. Malformed codes are rejected without any SQL.
++
++Schema (`V2__click_events.sql`): `click_event(id, link_id -> links.id, occurred_at
++TIMESTAMPTZ, referrer_host VARCHAR(255) NULL)` with an index on `(link_id, occurred_at)`. The
++migration only adds a table, so a stage 1 application keeps working against the upgraded
++database and existing clients see no change.
++
++### Privacy: what a click stores
++
++Only the link, the time (UTC, microseconds) and the **host** of the `Referer` header. The
++referrer's path, query, fragment, user info and port are discarded before the click is
++queued, because full referrer URLs routinely carry search terms, e-mail addresses, session
++tokens and account names. No IP address, user agent, cookie or other header is read or stored,
++so a click row cannot be tied to a person. A referrer that is missing, not an absolute
++`http`/`https` URL or has no valid host is stored as `NULL`. Logs name the link id only.
++
++### Recording is asynchronous: the trade-off
++
++The redirect must never wait on, or fail because of, the click store. So the redirect only
++reduces the referrer to its host and offers the click to a bounded in-memory queue
++(non-blocking by default; a full queue drops the click immediately). One writer thread inserts
++queued clicks one at a time. Consequences:
++
++- A slow, locked or failing `click_event` table does not delay redirects (measured: a few
++  milliseconds while another session holds `ACCESS EXCLUSIVE` on the table). Clicks normally
++  appear in the statistics well within 5 s.
++- Nothing is retried, so a click is never counted twice. Losses are visible as metrics:
++  - `shortener.clicks.dropped{reason="queue_full"}`: the queue was full (store too slow);
++  - `shortener.clicks.dropped{reason="shutdown"}`: still queued after the shutdown drain, or
++    arriving during shutdown;
++  - `shortener.clicks.failed`: the insert was attempted and failed (logged at `WARN`);
++  - `shortener.clicks.recorded` (stored) and the gauge `shortener.clicks.queued`.
++- **Clicks still queued when the process crashes (or is killed) are lost and not counted.**
++  The queue lives in memory; durable crash-loss accounting would need a write-ahead log or a
++  synchronous write, which is what this design avoids. At normal load the queue is nearly
++  empty, so the exposure is a fraction of a second of clicks.
++
++Click counts are therefore a close lower bound, not an audit log.
++
++### Analytics configuration
++
++Spring properties (defaults are in code; set them as `SHORTENER_ANALYTICS_*` environment
++variables or `--shortener.analytics.*` arguments):
++
++| Property | Meaning | Default |
++|---|---|---|
++| `shortener.analytics.queue-capacity` | clicks buffered in memory before new ones are dropped | `10000` |
++| `shortener.analytics.offer-timeout` | how long a redirect may wait for queue space; `0` never waits | `0ms` |
++| `shortener.analytics.shutdown-grace` | time the writer gets at shutdown to drain the queue | `2s` |

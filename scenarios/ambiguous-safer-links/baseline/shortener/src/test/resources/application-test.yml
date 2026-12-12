@@ -1,0 +1,10 @@
+# Integration tests use SHORTENER_DB_* and fall back to the WORKFLOW_DB_* variables exported by
+# tools/with-postgres.sh. Tests annotated with @IntegrationTest are skipped when neither is set.
+spring:
+  datasource:
+    url: ${SHORTENER_DB_URL:${WORKFLOW_DB_URL:jdbc:postgresql://127.0.0.1:1/unconfigured}}
+    username: ${SHORTENER_DB_USER:${WORKFLOW_DB_USER:postgres}}
+    password: ${SHORTENER_DB_PASSWORD:${WORKFLOW_DB_PASSWORD:}}
+
+shortener:
+  base-url: https://sho.rt/

@@ -1,0 +1,12 @@
+--- a/shortener/src/test/java/dev/shortener/app/link/LinkExpiryIntegrationTest.java
++++ b/shortener/src/test/java/dev/shortener/app/link/LinkExpiryIntegrationTest.java
+@@ -4,2 +4,3 @@
+ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+@@ -116,2 +117,5 @@
+
++        mvc.perform(head("/" + code))
++                .andExpect(status().isGone())
++                .andExpect(header().doesNotExist("Location"));
+         mvc.perform(get("/" + code))

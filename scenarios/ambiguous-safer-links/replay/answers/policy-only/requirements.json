@@ -1,0 +1,21 @@
+{
+  "provenance": "hand-written (Claude scenarios thread); stands in for the requirements/design/planning agent's output. No provider call.",
+  "status": "clear",
+  "answer": "policy-only",
+  "answeredQuestion": "A-Q1",
+  "normalizedProblem": "Destination policy on create only (owner declined expiry), per docs/shortener/API-CONTRACT.md stage 3.",
+  "acceptanceCriteria": [
+    "AC1 URLs with user info are refused 400 credentials_in_url",
+    "AC2 localhost, *.localhost and IP literals in loopback, private, link-local, unique-local, unspecified and CGNAT ranges (including decimal/hex/IPv4-mapped forms) are refused 400 private_destination",
+    "AC3 the service's own host and its subdomains are refused 400 redirect_loop",
+    "AC4 public destinations are still accepted; links created before this change keep redirecting",
+    "AC5 stage 1 and 2 contracts still pass"
+  ],
+  "dropped": [
+    "I2 expiry (owner answer)"
+  ],
+  "followUps": [
+    "I4 creation auth and rate limiting",
+    "I3 reputation lookup if a paid/egress budget is approved"
+  ]
+}

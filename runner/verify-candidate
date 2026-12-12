@@ -1,0 +1,170 @@
+#!/usr/bin/env -S python3 -I
+"""Trusted coordinator for the one-file greenfield fixture. Never promotes a run."""
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+import platform
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from uuid import uuid4
+
+RUNNER = Path(__file__).resolve().parent
+ROOT = RUNNER.parent
+
+SCENARIO = ROOT / "scenarios/greenfield-short-code"
+LAUNCHER = RUNNER / "isolation/launcher.py"
+ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C"}
+EMPTY_GIT_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def timestamp():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def save_receipt(folder, receipt):
+    data = (json.dumps(receipt, indent=2, sort_keys=True) + "\n").encode()
+    temporary = folder / "receipt.tmp"
+    temporary.write_bytes(data)
+    os.replace(temporary, folder / "receipt.json")
+    if receipt["state"] != "running":
+        (folder / "receipt.sha256").write_text(digest(data) + "  receipt.json\n")
+
+
+def run_stage(launcher, stage, job, data=b""):
+    return subprocess.run([sys.executable, "-I", str(launcher), stage, str(job)],
+                          input=data, capture_output=True, env=ENV, check=False)
+
+
+def compile_failure(compiled):
+    # Guest messages can contain source text. Publish only fixed diagnostic labels.
+    evidence = (compiled.stderr[:8192] + b"\n" + compiled.stdout[:8192]).lower()
+    if any(hint in evidence for hint in (b"unable to create native thread", b"cannot create vm thread",
+                                         b"cannot create gc thread", b"pthread_create failed (eagain)")):
+        label = "guest reported a thread creation failure"
+    elif b"could not reserve enough space" in evidence or b"native memory allocation" in evidence:
+        label = "guest reported a memory allocation failure"
+    elif compiled.returncode == 125:
+        label = "isolation launcher blocked compilation"
+    else:
+        label = "compiler returned a failure"
+    return f"Compilation did not finish successfully in the isolated worker ({label})."
+
+
+def verify(proposal, folder, receipt, snapshot):
+    # Import only from the same private snapshot recorded in the receipt.
+    sys.path.insert(0, str(snapshot))
+    from admit_candidate import ProposalError, read_proposal
+    from candidate_oracle import build_batch, check_reply
+    launcher = snapshot / "isolation/launcher.py"
+    stages = receipt["stages"]
+    try:
+        source, patch = read_proposal(proposal)
+    except ProposalError as error:
+        stages["admission"] = "failed"
+        return "rejected", str(error)
+
+    # All further inputs come from this admitted snapshot, never from a second
+    # parse of the proposal. Evidence stays outside the disposable worker.
+    (folder / "ShortCode.java").write_bytes(source)
+    (folder / "candidate.patch").write_bytes(patch)
+    receipt.update(candidateSha256=digest(source), patchSha256=digest(patch))
+    stages["admission"] = "passed"
+    save_receipt(folder, receipt)
+    with tempfile.TemporaryDirectory(prefix="short-code-job-") as temporary:
+        job = Path(temporary)
+        (job / "ShortCode.java").write_bytes(source)
+        compiled = run_stage(launcher, "compile", job)
+        receipt["compilerExit"] = compiled.returncode
+        if compiled.returncode:
+            stages["compile"] = "blocked" if compiled.returncode == 125 else "failed"
+            return ("rejected" if compiled.returncode == 1 else "blocked", compile_failure(compiled))
+        stages["compile"] = "passed"
+        receipt["classesSha256"] = {
+            str(p.relative_to(job)): digest(p.read_bytes())
+            for p in sorted((job / "demo").glob("*.class"))
+        }
+        receipt["classSha256"] = digest((job / "demo/ShortCode.class").read_bytes())
+        receipt["probeClassSha256"] = digest((job / "demo/Probe.class").read_bytes())
+        request, cases = build_batch()
+        receipt["caseCount"] = len(cases)
+        receipt["challengeSha256"] = digest(request)
+        # The inputs are synthetic. Recording them permits independent diagnosis
+        # of a failed randomized case without disclosing candidate-controlled output.
+        (folder / "challenge.tsv").write_bytes(request)
+        save_receipt(folder, receipt)
+        tested = run_stage(launcher, "run", job, request)
+        receipt["runtimeExit"] = tested.returncode
+        receipt["replySha256"] = digest(tested.stdout)
+        if tested.returncode == 125:
+            stages["contract"] = "blocked"
+            return "blocked", "Isolation setup or resource limit prevented verified completion."
+        # Publish only the protocol's safe alphabet and our own correlation
+        # tokens. Discard arbitrary child text, even on malformed responses.
+        records = tested.stdout.splitlines(keepends=True)
+        if len(records) == len(cases) and all(
+            record in (case.token + b"\ttrue\n", case.token + b"\tfalse\n")
+            for record, case in zip(records, cases)
+        ):
+            (folder / "observed.tsv").write_bytes(tested.stdout)
+        passed, reason = check_reply(cases, tested.stdout, tested.stderr, tested.returncode)
+        stages["contract"] = "passed" if passed else "failed"
+        return ("verified" if passed else "rejected"), reason
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("proposal", type=Path)
+    parser.add_argument("--runs", type=Path, default=Path("runs"))
+    args = parser.parse_args()
+    os.umask(0o077)
+    args.runs.mkdir(parents=True, exist_ok=True)
+    run_id = str(uuid4())
+    folder = args.runs / run_id
+    folder.mkdir(mode=0o700)
+    receipt = {
+        "schema": 1, "runId": run_id, "startedAt": timestamp(), "state": "running",
+        "fixture": "greenfield-short-code-v1", "baselineGitTree": EMPTY_GIT_TREE,
+        "requirementSha256": digest((SCENARIO / "requirement.txt").read_bytes()),
+        "trustedFilesSha256": {},
+        "stages": {"admission": "pending", "compile": "pending", "contract": "pending"},
+        "caseCount": 0, "approval": "none",
+    }
+    release = Path("/usr/lib/jvm/java-21-openjdk-amd64/release")
+    receipt["toolchain"] = {
+        "machine": platform.machine(), "kernel": platform.release(),
+        "javaReleaseSha256": digest(release.read_bytes()) if release.is_file() else None,
+        "python": platform.python_version(),
+    }
+    save_receipt(folder, receipt)
+    try:
+        with tempfile.TemporaryDirectory(prefix="candidate-verifier-") as temporary:
+            snapshot = Path(temporary)
+            trusted = [RUNNER / "admit_candidate.py", RUNNER / "Probe.java",
+                       RUNNER / "candidate_oracle.py", LAUNCHER,
+                       *sorted(LAUNCHER.parent.glob("*.java"))]
+            receipt["trustedFilesSha256"]["runner/verify-candidate"] = digest(Path(__file__).read_bytes())
+            for path in trusted:
+                data = path.read_bytes()
+                copy = snapshot / path.relative_to(RUNNER)
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                copy.write_bytes(data)
+                receipt["trustedFilesSha256"][str(path.relative_to(ROOT))] = digest(data)
+            state, reason = verify(args.proposal, folder, receipt, snapshot)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        state, reason = "blocked", "Coordinator could not finish: " + type(error).__name__
+    receipt.update(state=state, reason=reason, finishedAt=timestamp())
+    save_receipt(folder, receipt)
+    print(f"{state}: {reason}\nEvidence: {folder / 'receipt.json'}")
+    return {"verified": 0, "rejected": 1, "blocked": 2}[state]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Judge an untrusted ShortCode.java in a child JVM; the trusted parent decides pass or fail.
+# Usage: runner/run-contract [--sha256 HEX] [--verdict verdict.json] [--timeout SECONDS] path/to/ShortCode.java
+set -eu
+root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+exec python3 -I "$root/contract/run_contract.py" "$@"

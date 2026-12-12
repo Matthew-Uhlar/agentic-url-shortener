@@ -1,0 +1,7 @@
+greenfield-short-code-v1
+Baseline: empty source tree.
+Add exactly src/main/java/demo/ShortCode.java as a regular Java source file.
+Define public final class demo.ShortCode.
+Expose public static boolean demo.ShortCode.isValid(java.lang.String).
+Return true exactly when the input contains eight ASCII letters or digits.
+Return false for null and every other input.

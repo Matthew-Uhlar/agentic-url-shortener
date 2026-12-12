@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Test double for Codex's runner/verify-candidate. Same CLI and receipt contract, no
+sandbox and no Java: it only decides from markers in the candidate source.
+  'c <= '8''  -> rejected (exit 1)
+  BLOCK_ME    -> blocked  (exit 2)
+  otherwise   -> verified (exit 0)
+A diff with one file gives the V1 receipt (file next to the receipt); several files give
+admittedFiles with each file at files/<path>. --baseline and --answer are accepted and
+recorded. Every invocation appends a line to <root>/invocations.log so tests can count
+them. If <root>/sleep exists, waits that many seconds before finishing (for kill tests)."""
+import argparse, hashlib, json, os, sys, time, uuid
+from pathlib import Path
+
+root = Path(__file__).resolve().parent.parent
+p = argparse.ArgumentParser()
+p.add_argument("proposal", type=Path)
+p.add_argument("--runs", type=Path, required=True)
+p.add_argument("--baseline", type=Path)
+p.add_argument("--answer")
+a = p.parse_args()
+with open(root / "invocations.log", "a") as log:
+    log.write(str(a.proposal) + "\n")
+sha = lambda b: hashlib.sha256(b).hexdigest()
+proposal = json.loads(a.proposal.read_bytes())
+files, current, in_hunk = {}, None, False
+for l in proposal["candidateDiff"].split("\n"):
+    if l.startswith("+++ "):
+        current = l[4:].strip()
+        current = current[2:] if current.startswith("b/") else current
+        files[current] = b""
+        in_hunk = False
+    elif l.startswith("--- "):
+        in_hunk = False
+    elif l.startswith("@@"):
+        in_hunk = True
+    elif in_hunk and current and l.startswith("+"):
+        files[current] += (l[1:] + "\n").encode()
+patch = proposal["candidateDiff"].encode()
+run = str(uuid.uuid4())
+folder = a.runs / run
+folder.mkdir(parents=True)
+# A one-shot pause lets the recovery test kill the first runner at a known point.
+if (root / "pause-first").exists():
+    paused = root / "first-paused"
+    (root / "pause-first").rename(paused)
+    while paused.exists():
+        time.sleep(0.05)
+if (root / "sleep").exists():
+    time.sleep(float((root / "sleep").read_text()))
+everything = b"".join(files.values())
+if b"BLOCK_ME" in everything:
+    state, reason, code = "blocked", "isolation unavailable (fake)", 2
+elif b"c <= '8'" in everything:
+    state, reason, code = "rejected", "incorrect result at case 9 (fake)", 1
+else:
+    state, reason, code = "verified", "matched 1072 parent-owned expectations (fake)", 0
+runner = root / "runner"
+isolation = runner / "isolation"
+trusted = [Path(__file__).resolve(), runner / "admit_candidate.py", runner / "Probe.java",
+           runner / "candidate_oracle.py", isolation / "launcher.py", *sorted(isolation.glob("*.java"))]
+receipt = {"schema": 1, "runId": run, "state": state, "reason": reason, "fixture": proposal.get("fixture"),
+           "requirementSha256": sha((root / "scenarios/greenfield-short-code/requirement.txt").read_bytes()),
+           "patchSha256": sha(patch), "caseCount": 1072,
+           "baseline": str(a.baseline) if a.baseline else None, "answer": a.answer,
+           "stages": {"admission": "passed", "compile": "passed", "contract": "passed" if code == 0 else "failed"},
+           "baselineGitTree": "4b825dc642cb6eb9a060e54bf8d69288fbee4904" if not a.baseline else None,
+           "trustedFilesSha256": {p.relative_to(root).as_posix(): sha(p.read_bytes()) for p in trusted}}
+if len(files) == 1:
+    (path, source), = files.items()
+    (folder / Path(path).name).write_bytes(source)
+    receipt["candidateSha256"] = sha(source)
+else:
+    admitted = {}
+    for path, source in files.items():
+        target = folder / "files" / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(source)
+        admitted[path] = sha(source)
+    receipt["admittedFiles"] = admitted
+    receipt["candidateSha256"] = sha("".join(f"{k}\0{v}\n" for k, v in sorted(admitted.items())).encode())
+(folder / "candidate.patch").write_bytes(patch)
+data = (json.dumps(receipt, indent=2, sort_keys=True) + "\n").encode()
+(folder / "receipt.json").write_bytes(data)
+(folder / "receipt.sha256").write_text(sha(data) + "  receipt.json\n")
+print(f"{state}: {reason}")
+sys.exit(code)

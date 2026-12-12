@@ -1,0 +1,151 @@
+{
+  "admittedFiles": {
+    "docs/shortener/README.md": "6850582aa5d5868df8ed57c6e75f960ce966ca5996933e5aef32ed1ee4d417f2",
+    "shortener/src/main/java/dev/shortener/app/link/DestinationRefusedException.java": "6f288b22ad60ee780c0229dba4fcb6d7e3e9ca4cddb2eb41152649b180d55ccf",
+    "shortener/src/main/java/dev/shortener/app/link/LinkConfiguration.java": "b86cc7605e90797edf5917cf38dccdaa253cff04485cd2daa738980501bfc418",
+    "shortener/src/main/java/dev/shortener/app/link/LinkService.java": "900e64c173d6bf1436353d4b97b09dc686b88d8fe7b747c42d9649d6691412c2",
+    "shortener/src/main/java/dev/shortener/app/policy/DestinationPolicy.java": "4238b20adc2b7e41f250d505909a26051ab066a3c7e911af17856c301c530f8e",
+    "shortener/src/main/java/dev/shortener/app/policy/Host.java": "a5fe2fbcad61a1af2f4894c0f1f38e303e7d5fef7d98a3bcba98ee4c6634d879",
+    "shortener/src/main/java/dev/shortener/app/policy/HostExtraction.java": "005c1bee5f4f6e7dbccd60365aa404ea45ef32a00afb97b60df75b15add69a68",
+    "shortener/src/main/java/dev/shortener/app/policy/Ipv4.java": "8b3d43b5a7b06fa3ac2bcdfca6ac955f8826c261749854182074d74af9ac0ea6",
+    "shortener/src/main/java/dev/shortener/app/policy/Ipv6.java": "bdfed4cf7cd1879eabd9b58d05a055092eddb00c55dc82126a58d3e8b923e8cb",
+    "shortener/src/main/java/dev/shortener/app/policy/NonPublicAddresses.java": "5e8024f2f98f2bc14e866ce1795e52a3f9e4796d260565eed2a1a5e7bc4d82fd",
+    "shortener/src/main/java/dev/shortener/app/policy/PolicyViolation.java": "a9c83123a54ea6a1b02009e59e1921c85b959dc1e49da3331b49339a9da0fa3f",
+    "shortener/src/main/java/dev/shortener/app/web/ProblemResponses.java": "e7a58bc8037366977ad802cc8735bdd1641c5b1a52f4d86b2688d9528c71273c",
+    "shortener/src/test/java/dev/shortener/app/link/DestinationPolicyIntegrationTest.java": "d1c11be8c3e9dc5a6323a43a43b8639410c3aa8139d138acc501e09410b98bb8",
+    "shortener/src/test/java/dev/shortener/app/link/LinkServiceTest.java": "51e30154784b35deab4b524b6bb173ed3b222828a19d80dc4ee3cec02bb63c54",
+    "shortener/src/test/java/dev/shortener/app/policy/DestinationPolicyTest.java": "47d6e7c2f94bddc25ad3545ddde1588b70867ba4e9b2ef8ad30c9fce280a30eb",
+    "shortener/src/test/java/dev/shortener/app/policy/Ipv4Test.java": "09d7bfcb7a9f1b6a6e44ec5279d9d08cd578d5c6e1fa5871b250e81b64ad2016",
+    "shortener/src/test/java/dev/shortener/app/policy/Ipv6Test.java": "229f49c5c874c3568e7aea84db51268a0e41c42b9e2e01ece7552aa35cc4927a"
+  },
+  "answer": "policy-only",
+  "answerTargetPaths": [
+    "shortener/src/main/java/dev/shortener/app/policy/**",
+    "shortener/src/test/java/dev/shortener/app/policy/**",
+    "shortener/src/main/java/dev/shortener/app/link/**",
+    "shortener/src/main/java/dev/shortener/app/web/**",
+    "shortener/src/test/java/dev/shortener/app/link/**",
+    "docs/shortener/README.md"
+  ],
+  "approval": "none",
+  "baselineJarSha256": "dbff1b5d92faaf19a8dfebd29dc63b7ca70a7faf07eb423c95bda2eb7373b981",
+  "baselineManifestSha256": "a67d5abf8db69ddd0f04db98689e55ef32ebc410f55da2a556d012794b5b37cf",
+  "buildExit": 0,
+  "candidateSha256": "ffbc3be1b724939068838ae75a751bbfce00df479ffe3de3a2add1e6c28a766c",
+  "caseCount": 75,
+  "checkProfile": {
+    "expiry": false,
+    "policyOnly": true,
+    "stages": [
+      1,
+      2,
+      3
+    ]
+  },
+  "checksSha256": "0031cdfe04a5fa853eec7a4b271eba87a8c545022066093a068c86592db33be6",
+  "containment": {
+    "cpus": 2,
+    "kind": "cgroup2",
+    "memoryMax": 6442450944,
+    "memoryPeak": 694886400,
+    "oomKills": 0,
+    "paths": [
+      "/sys/fs/cgroup/system.slice/workflow-verifier-2942c99fd61b48c59d2ed250d26d009f.service/verify-dc47172a4cbb"
+    ],
+    "pidsMax": 4096,
+    "pidsPeak": 109
+  },
+  "failedChecks": [],
+  "finishedAt": "2026-12-11T05:07:59.190841+00:00",
+  "fixture": "ambiguous-safer-links",
+  "isolation": "bwrap",
+  "jarSha256": "537d39b8afea46c41581c4dff038c6e591f5451b3dd9eb50f31cb0160f9305fb",
+  "moduleTests": {
+    "errors": 0,
+    "exit": 0,
+    "failures": 0,
+    "invalidReports": [],
+    "reportsSha256": {
+      "TEST-dev.shortener.app.analytics.ClickAnalyticsIntegrationTest.xml": "ce276df41c0b0a052e730bb924c6e1616bcd895b8a5e85ad898f8ca29c3183a6",
+      "TEST-dev.shortener.app.analytics.recording.ClickRecorderTest.xml": "4e06cd16968d68937688b299a58cf3cafeadbf5d35374e6ac23cb3ab91391596",
+      "TEST-dev.shortener.app.analytics.recording.ReferrerHostsTest.xml": "fb76a6b1d797ccb4b40c5f0a5acd6e8c54e81a7b37ce2ecb4018ca0f73540a6c",
+      "TEST-dev.shortener.app.analytics.stats.ClickStatsServiceTest.xml": "bb6f94492e83efcab2af637e08ab251762605ce6a42d34b0e66b0f64c777f574",
+      "TEST-dev.shortener.app.code.SecureRandomCodeGeneratorTest.xml": "c0ff5a71439bf05b35bc4c91f8b141969eaf31d3ddc2e14b3a961f3d5e38fccf",
+      "TEST-dev.shortener.app.code.ShortCodeFormatTest.xml": "0ebecfb2330faf20c1caa87ad340139367676e3c9f58bbf075fef89befee92e3",
+      "TEST-dev.shortener.app.link.CodeCollisionIntegrationTest.xml": "44473c2c681d0f12ba69a82a670eda439d2063200bca25b94c4cc8458e43a183",
+      "TEST-dev.shortener.app.link.DestinationPolicyIntegrationTest.xml": "1325a0f13babf8400fa744e3a7bb11eea24dc646aa5e44bd3df67a481be7bad5",
+      "TEST-dev.shortener.app.link.DestinationUrlValidatorTest.xml": "9d7134fc1ec55cdb8497a5b6b71e029b5dfd4cd94db23a4de599f17ccad7b295",
+      "TEST-dev.shortener.app.link.LinkRepositoryIntegrationTest.xml": "839d89e573918509026d87952d802a1942cb251addfc807ca4d4618ed3805753",
+      "TEST-dev.shortener.app.link.LinkServiceTest.xml": "d8befd49509db1ec847c733d40f512c5f353e4ff1b44be072ceedfc4404d1987",
+      "TEST-dev.shortener.app.policy.DestinationPolicyTest.xml": "5966b073f6d732b9771abe29bc05c2682be57b6e5ae0de068c2f46c3dfd7d21a",
+      "TEST-dev.shortener.app.policy.Ipv4Test.xml": "4dc6e28bd1bdfd0a750016af1ac53a304ec3eeaa486ba885c182d7ba5d8c9afe",
+      "TEST-dev.shortener.app.policy.Ipv6Test.xml": "018cb42851bb2411f525279bc2fe1c33cf7503cd205ff25678930333bbfca175",
+      "TEST-dev.shortener.app.web.LinkApiIntegrationTest.xml": "9a339f21f38f1d78a5ce579b375b9f6373b03e204661e764f7965acb4c71c5f0",
+      "TEST-dev.shortener.app.web.RedirectIntegrationTest.xml": "6aebb5f08b5da66db8666210456e6e246ef6486bf47da8f2272481f0f11eda11",
+      "TEST-dev.shortener.reviewer.ReviewerCodeCollisionTest.xml": "318fc300faffc56a6f2fdf7183323d8d03da4c6f2ca954d45158e15b9925d2b1"
+    },
+    "reviewerSuites": {
+      "dev.shortener.reviewer.ReviewerCodeCollisionTest": "passed"
+    },
+    "run": 387,
+    "skipped": 0,
+    "suites": 17
+  },
+  "passedCount": 75,
+  "patchSha256": "63fd177a6c01fec13d4e13d76e041913612e815fa4505a7bffcbd2c739ceae09",
+  "reason": "all 75 contract checks passed",
+  "requirementSha256": "5e22308d1851f3a37889dbec668f560df04332c4d101d5518f85d70f3cb32b46",
+  "reviewerTests": {
+    "files": {
+      "scenarios/contract-lib/reviewer-tests/stage1/ReviewerCodeCollisionTest.java": "b38afa60722d781482a8194374e877ae0f859d58aa9c2795f7b6822151a5f4df"
+    },
+    "installedAt": "shortener/src/test/java/dev/shortener/reviewer",
+    "suites": {
+      "dev.shortener.reviewer.ReviewerCodeCollisionTest": [
+        "collisionThenFreeCodeSucceeds",
+        "exhaustedRetriesAnswer503"
+      ]
+    }
+  },
+  "revisedRequirementSha256": "1724017bf2066417b4922fe76ffe71a9956a7bcb7d3db689a2bf6ebc3c0ccd71",
+  "runId": "cb749925-b4e1-4875-96f7-723319995c32",
+  "scenarioKind": "ambiguous",
+  "schema": 2,
+  "stages": {
+    "admission": "passed",
+    "app": "passed",
+    "baselineBuild": "passed",
+    "build": "passed",
+    "contract": "passed",
+    "isolation": "passed",
+    "moduleTests": "passed"
+  },
+  "startedAt": "2026-12-11T05:06:31.058556+00:00",
+  "state": "verified",
+  "targetPaths": [
+    "shortener/src/**",
+    "docs/shortener/README.md"
+  ],
+  "toolchain": {
+    "javaReleaseSha256": "6e5af5fd8dd18811f37933a8f9be2d27ef64884b32f6f63a1df24d7a6c1299e0",
+    "kernel": "7.0.0-1018-aws",
+    "machine": "x86_64",
+    "maven": "Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)",
+    "mavenResolver": "1.9.24",
+    "python": "3.12.3"
+  },
+  "trustedFilesSha256": {
+    "scenarios/ambiguous-safer-links/contract/verify-policy-only": "fa6ce25b9e11895a77cc7f12eaa42797c4d03254b365ef543c009e3315bd93a9",
+    "scenarios/contract-lib/admission.py": "460542cebf13475de9c0f91e42cb9f2b7f2f27b46051b1737284e983ebd86763",
+    "scenarios/contract-lib/checks.py": "a74d9c3519ac4c5d138c0c51137b6bf21ad0e160755d62b12001a54ea2520993",
+    "scenarios/contract-lib/client.py": "e8e22c6108c3c3ecd14e0aae725e7cfd05edd7e8e11fe9c36760d09689fdb98b",
+    "scenarios/contract-lib/containment.py": "7e6c13a3ca0c9e436c8aff6d72b79108bcc8981160264358bc6728f8e4a3f8f0",
+    "scenarios/contract-lib/db.py": "54d12db1bc6225f5350a38631c64260d57487e41b56b82942dc8486c8a2db26e",
+    "scenarios/contract-lib/harness.py": "631751ea926531e454bc80730e045ac2646e2a59f25bbc7dfb650d68809d5efd",
+    "scenarios/contract-lib/importer.py": "92c979f9cbe6b235f5a8f8c0af9f011fac823908d79ceccb850e55ede3bf943a",
+    "scenarios/contract-lib/launcher.py": "115b5de4da8f1377a6edfa5f9910fb78199415d7d1fba9d5de4eade6d409a324",
+    "scenarios/contract-lib/reviewer-tests/stage1/ReviewerCodeCollisionTest.java": "b38afa60722d781482a8194374e877ae0f859d58aa9c2795f7b6822151a5f4df",
+    "scenarios/contract-lib/sandbox.py": "3361572f621770eecc4c03bba9f73abf4cfa37195f7933e63d03408989411658"
+  },
+  "verifier": "verify-policy-only"
+}

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log In | Agentic URL Shortener</title>
+<link rel="stylesheet" href="/platform.css">
+<script src="/platform.js" defer></script>
+</head>
+<body class="platform">
+<header>
+  <div class="shell brand"><strong>Agentic URL Shortener</strong></div>
+</header>
+<main class="shell">
+  <nav id="platform-nav" aria-label="Application areas"></nav>
+  <section class="panel sign-in" aria-labelledby="login-title" hidden>
+    <h1 id="login-title">Log in</h1>
+    <form id="login" method="post">
+      <label>Username
+        <input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required>
+      </label>
+      <label>Password
+        <input id="password" type="password" autocomplete="current-password" maxlength="128" required>
+      </label>
+      <!-- legacy-factor -->
+      <label>Authenticator code <span class="muted">(if enrolled)</span>
+        <input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6">
+      </label>
+      <!-- /legacy-factor -->
+      <button type="submit">Log in</button>
+    </form>
+    <p class="muted">For access, please contact the site operator.</p>
+  </section>
+  <p id="login-status" role="status"></p>
+</main>
+</body>
+</html>

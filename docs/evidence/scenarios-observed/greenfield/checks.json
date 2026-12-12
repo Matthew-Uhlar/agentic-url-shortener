@@ -1,0 +1,172 @@
+{
+  "checks": [
+    {
+      "id": "s1.collision_retries",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.health_up",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.create_201",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.get_metadata",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.redirect_302",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.http_scheme_accepted",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.same_url_distinct_codes",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.code_format_many",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.unknown_code_404",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.malformed_code_404",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.malformed_code_no_query",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.reserved_paths_never_redirect",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_url[missing]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_url[null]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_url[empty]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_url[relative]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_url[no_scheme]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_url[not_a_url]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_scheme[javascript]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_scheme[ftp]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_scheme[data]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_scheme[file]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_scheme[mailto]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.url_length_2048_accepted",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.url_length_2049_rejected",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.malformed_json",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "r.links_survive_restart",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.health_503_when_db_down",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    }
+  ]
+}

@@ -1,0 +1,149 @@
+#!/bin/sh
+# Inspect the proposed tree before writing or executing any candidate source.
+# Usage: runner/check-candidate candidate-proposal.json [OUT_DIR]
+# With OUT_DIR, writes the vetted bytes to OUT_DIR/ShortCode.java and their SHA-256 to
+# OUT_DIR/ShortCode.java.sha256 and OUT_DIR/verdict.json. Later steps must use those files, never the raw diff.
+# stdout carries one JSON verdict line ({"accepted":true,...} or {"accepted":false,"reason":...}); the human
+# line goes to stderr. Refuses to run with Git older than 2.45.1.
+set -eu
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+  echo "Usage: runner/check-candidate candidate-proposal.json [OUT_DIR]" >&2
+  exit 2
+fi
+exec python3 -I - "$0" "$@" <<'PY'
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+SOURCE = "src/main/java/demo/ShortCode.java"
+MAX_PROPOSAL = 256 * 1024
+MAX_DIFF = 64 * 1024
+MAX_CONTENT = 32 * 1024
+MIN_GIT = (2, 45, 1)  # 2024 fixes to git apply and clone.
+SCRIPT, ARGS = sys.argv[1], sys.argv[2:]
+
+
+def reject(reason):
+    print(json.dumps({"accepted": False, "reason": reason}))
+    print(reason, file=sys.stderr)
+    sys.exit(1)
+
+
+def git_version():
+    """Return (version text, numeric tuple); reject if git is missing, unparsable or too old."""
+    try:
+        text = subprocess.run(["git", "--version"], capture_output=True, env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")},
+                              timeout=30).stdout.decode("utf-8", "replace").strip()
+    except (OSError, subprocess.SubprocessError):
+        reject("git not found or not runnable")
+    found = re.match(r"git version (\d+)\.(\d+)(?:\.(\d+))?", text)
+    if not found:
+        reject(f"cannot parse git version from: {text!r}")
+    numbers = tuple(int(part or 0) for part in found.groups())
+    if numbers < MIN_GIT:
+        reject(f"git {'.'.join(map(str, numbers))} is older than the required {'.'.join(map(str, MIN_GIT))}")
+    return text, numbers
+HEADER = [f"diff --git a/{SOURCE} b/{SOURCE}", "new file mode 100644", "--- /dev/null", f"+++ b/{SOURCE}"]
+INDEX = re.compile(r"index 0{7,64}\.\.[0-9a-f]{7,64}")
+HUNK = re.compile(r"@@ -0,0 \+1(?:,([1-9][0-9]*))? @@")
+# Controls other than \t and \n (CR included), and bidirectional overrides that make a reviewer misread code.
+UNSAFE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+
+
+def vet(patch):
+    """Return the exact file bytes if the patch is exactly one well-formed new-file diff of SOURCE."""
+    if len(patch.encode("utf-8")) > MAX_DIFF:  # Lone surrogates raise UnicodeEncodeError here.
+        reject("Candidate diff is too large")
+    if UNSAFE.search(patch):
+        reject("Candidate diff contains CR, NUL, other control or bidirectional characters")
+    if not patch.endswith("\n"):
+        reject("Candidate diff must end with a newline")
+    lines = patch[:-1].split("\n")
+    if len(lines) > 2 and INDEX.fullmatch(lines[2]):
+        del lines[2]  # Optional "index 0000000..abc1234" line as git diff writes it.
+    if lines[:4] != HEADER:
+        reject(f"Candidate must be one new regular file diff of {SOURCE}")
+    hunk = HUNK.fullmatch(lines[4]) if len(lines) > 4 else None
+    if not hunk:
+        reject("Candidate must have exactly one '@@ -0,0 +1,N @@' hunk")
+    count = int(hunk.group(1) or 1)
+    body = lines[5:]
+    if len(body) != count:
+        reject(f"Hunk header claims {count} lines but {len(body)} lines follow")
+    if not all(line.startswith("+") for line in body):
+        reject("Hunk lines must all be additions; no trailing content is allowed")
+    content = "".join(line[1:] + "\n" for line in body).encode("utf-8")
+    if len(content) > MAX_CONTENT:
+        reject("Candidate file is too large")
+    return content
+
+
+GIT_VERSION, _ = git_version()
+try:
+    with open(ARGS[0], "rb") as stream:
+        payload = stream.read(MAX_PROPOSAL + 1)
+except OSError as error:
+    reject(f"Cannot read proposal: {error.strerror}")
+if len(payload) > MAX_PROPOSAL:
+    reject("Proposal is too large")
+try:
+    data = json.loads(payload.decode("utf-8"))
+except (UnicodeDecodeError, ValueError):
+    reject("Proposal is not UTF-8 JSON")
+if not isinstance(data, dict) or data.get("fixture") != "greenfield-short-code-v1":
+    reject("Unexpected fixture")
+patch = data.get("candidateDiff")
+if not isinstance(patch, str) or not patch.startswith("diff --git "):
+    reject("Missing candidate diff")
+try:
+    content = vet(patch)
+except UnicodeEncodeError:
+    reject("Candidate diff is not valid UTF-8")
+
+with tempfile.TemporaryDirectory() as work:
+    # Drop caller Git settings and credentials. The temporary index starts empty.
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": work, "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def git(*args, stdin=None):
+        result = subprocess.run(["git", "-C", work, *args], input=stdin, env=env, capture_output=True)
+        if result.returncode != 0:
+            reject("git " + args[0] + " rejected the candidate: " + result.stderr.decode("utf-8", "replace").strip())
+        return result.stdout
+
+    git("init", "--quiet", "--template=")
+    git("apply", "--cached", "--whitespace=error", "-", stdin=patch.encode("utf-8"))
+    entry = git("ls-files", "--stage", "-z")
+    match = re.fullmatch(rb"100644 ([0-9a-f]{40,64}) 0\tsrc/main/java/demo/ShortCode\.java\x00", entry)
+    if not match:
+        reject("Candidate must add exactly the allowed regular Java source file")
+    blob = match.group(1).decode()
+    if git("cat-file", "blob", blob) != content:
+        reject("Staged blob differs from the parsed file content")
+
+digest = hashlib.sha256(content).hexdigest()
+with open(SCRIPT, "rb") as stream:
+    checker = hashlib.sha256(stream.read()).hexdigest()
+verdict = {"schema": 1, "accepted": True, "fixture": data["fixture"], "path": SOURCE, "mode": "100644",
+           "proposalSha256": hashlib.sha256(payload).hexdigest(),
+           "diffSha256": hashlib.sha256(patch.encode("utf-8")).hexdigest(),
+           "blobId": blob, "contentSha256": digest, "gitVersion": GIT_VERSION, "checker": checker}
+if len(ARGS) == 2:
+    out = Path(ARGS[1])
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+        for name, mode, data_out in (("ShortCode.java", "xb", content),
+                                     ("ShortCode.java.sha256", "x", f"{digest}  ShortCode.java\n"),
+                                     ("verdict.json", "x", json.dumps(verdict, indent=2) + "\n")):
+            with open(out / name, mode) as stream:  # Never overwrite or follow an existing file.
+                stream.write(data_out)
+    except OSError as error:
+        reject(f"Cannot write {error.filename}: {error.strerror}")
+print("Candidate tree accepted:", blob, "sha256", digest, file=sys.stderr)
+print(json.dumps(verdict))
+PY

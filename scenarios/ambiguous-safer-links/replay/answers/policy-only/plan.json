@@ -1,0 +1,57 @@
+{
+  "provenance": "hand-written (Claude scenarios thread); stands in for the requirements/design/planning agent's output. No provider call.",
+  "answer": "policy-only",
+  "tasks": [
+    {
+      "id": "A1",
+      "stage": "implementation",
+      "title": "DestinationPolicy (literal-host classification) with unit tests",
+      "dependsOn": [],
+      "targetPaths": [
+        "shortener/src/main/java/dev/shortener/app/policy/**",
+        "shortener/src/test/java/dev/shortener/app/policy/**"
+      ]
+    },
+    {
+      "id": "A2",
+      "stage": "implementation",
+      "title": "Enforce policy on create; new error codes",
+      "dependsOn": [
+        "A1"
+      ],
+      "targetPaths": [
+        "shortener/src/main/java/dev/shortener/app/link/**",
+        "shortener/src/main/java/dev/shortener/app/web/**"
+      ]
+    },
+    {
+      "id": "A3",
+      "stage": "testing",
+      "title": "Integration tests for refusals and old links",
+      "dependsOn": [
+        "A2"
+      ],
+      "targetPaths": [
+        "shortener/src/test/java/dev/shortener/app/link/**"
+      ]
+    },
+    {
+      "id": "A4",
+      "stage": "documentation",
+      "title": "README safety section",
+      "dependsOn": [
+        "A2"
+      ],
+      "targetPaths": [
+        "docs/shortener/README.md"
+      ]
+    }
+  ],
+  "parallelGroups": [
+    [
+      "A3",
+      "A4"
+    ]
+  ],
+  "replanNote": "Re-planned from A-Q1's answer: policy-and-expiry adds A5 (migration) in parallel with A1 and widens A2-A4; policy-only drops them. Tasks before the clarify gate are kept; approvals bound to the other plan go stale."
+}

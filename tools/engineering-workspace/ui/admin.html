@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administration | Agentic URL Shortener</title>
+<link rel="stylesheet" href="/platform.css">
+<script src="/platform.js" defer>
+</script>
+</head>
+<body class="platform">
+<header>
+<div class="shell brand">
+<strong>Agentic URL Shortener</strong>
+<span>Private engineering workspace</span>
+</div>
+</header>
+<main class="shell">
+<nav id="platform-nav" aria-label="Application areas">
+</nav>
+<section class="hero">
+<p class="eyebrow">Account · Administration</p>
+<h1>Accounts and security</h1>
+<p id="admin-intro">Manage access and revoke sessions. Administrators and reviewers can both create and review personal previews in the Workshop.</p>
+</section>
+<div class="columns" id="account-panels">
+<section class="panel" id="account-creation" hidden>
+<h2>Create account</h2>
+<form id="create-account">
+<label>Username<input id="new-username" maxlength="32" required>
+</label>
+<label>Password (at least 12 characters)<input id="new-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+</label>
+<label>Role<select id="new-role">
+<option value="reviewer">Reviewer</option>
+<option value="admin">Administrator</option>
+</select>
+</label>
+<p class="muted">New accounts receive reviewer access by default. Use a unique password and share it privately.</p>
+<button type="submit">Create account</button>
+</form>
+</section>
+<section class="panel">
+<h2>Account access</h2>
+<p id="admin-status" role="status"></p>
+<div id="accounts">
+</div>
+</section>
+</div>
+<section class="panel" id="provider-panel" hidden>
+<h2>Monthly provider spending</h2>
+<p>Only the initial owner can stop dispatch. A stop cannot recall a request already claimed. Outstanding charges remain reserved.</p>
+<div id="provider-status" role="status">
+</div>
+</section>
+<section class="panel">
+<h2>Recent security events</h2>
+<div id="security-audit">
+</div>
+</section>
+<footer>No automatic dispatch or repository publication.</footer>
+</main>
+</body>
+</html>

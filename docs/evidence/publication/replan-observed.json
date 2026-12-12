@@ -1,0 +1,40 @@
+{
+  "run_uuid": "2c59dd04-c3ec-4344-a6ec-ec8295e1223c",
+  "criteria": [
+    5,
+    7
+  ],
+  "contract_checks": [
+    75,
+    80
+  ],
+  "module_tests": [
+    387,
+    427
+  ],
+  "retained": [
+    "requirements"
+  ],
+  "rerun": [
+    "baseline",
+    "clarify",
+    "design",
+    "docs",
+    "impl-a1",
+    "impl-a2",
+    "impl-a3",
+    "impl-a4",
+    "integrate",
+    "plan",
+    "release",
+    "security",
+    "test"
+  ],
+  "added": [
+    "impl-a5",
+    "promote",
+    "smoke"
+  ],
+  "stale_approval_refused": true,
+  "mode": "recorded replay; simulated approvals; bounded synthetic intake"
+}

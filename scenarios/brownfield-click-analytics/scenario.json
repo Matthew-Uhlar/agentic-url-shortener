@@ -1,0 +1,17 @@
+{
+  "id": "brownfield-click-analytics",
+  "kind": "brownfield",
+  "requirement": "requirement.md",
+  "worker": "claude",
+  "baseline": "baseline",
+  "baselineFrom": {
+    "fromScenario": "greenfield-shortener-core"
+  },
+  "verifier": "scenarios/brownfield-click-analytics/contract/verify",
+  "targetPaths": [
+    "shortener/src/**",
+    "docs/shortener/README.md"
+  ],
+  "apiContract": "docs/shortener/API-CONTRACT.md#stage-2-brownfield-brownfield-click-analytics-adds-to-stage-1-changes-nothing-above",
+  "smoke": "scenarios/contract-lib/smoke.py"
+}

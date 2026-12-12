@@ -1,0 +1,1767 @@
+diff --git a/shortener/pom.xml b/shortener/pom.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..3c30a7c04a12534c80dd8b3ae5d91f8a8098553a
+--- /dev/null
++++ b/shortener/pom.xml
+@@ -0,0 +1,60 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
++  <modelVersion>4.0.0</modelVersion>
++  <parent>
++    <groupId>org.springframework.boot</groupId>
++    <artifactId>spring-boot-starter-parent</artifactId>
++    <version>4.1.3</version>
++    <relativePath/>
++  </parent>
++  <groupId>dev.shortener</groupId>
++  <artifactId>shortener</artifactId>
++  <version>0.1.0-SNAPSHOT</version>
++  <description>URL shortener: random short codes, HTTP redirects, PostgreSQL storage.</description>
++  <properties><java.version>21</java.version></properties>
++  <dependencies>
++    <dependency>
++      <groupId>org.springframework.boot</groupId>
++      <artifactId>spring-boot-starter-webmvc</artifactId>
++    </dependency>
++    <dependency>
++      <groupId>org.springframework.boot</groupId>
++      <artifactId>spring-boot-starter-actuator</artifactId>
++    </dependency>
++    <dependency>
++      <groupId>org.springframework.boot</groupId>
++      <artifactId>spring-boot-starter-jdbc</artifactId>
++    </dependency>
++    <dependency>
++      <groupId>org.springframework.boot</groupId>
++      <artifactId>spring-boot-starter-flyway</artifactId>
++    </dependency>
++    <dependency>
++      <groupId>org.flywaydb</groupId>
++      <artifactId>flyway-database-postgresql</artifactId>
++    </dependency>
++    <dependency>
++      <groupId>org.postgresql</groupId>
++      <artifactId>postgresql</artifactId>
++      <scope>runtime</scope>
++    </dependency>
++    <dependency>
++      <groupId>org.springframework.boot</groupId>
++      <artifactId>spring-boot-starter-test</artifactId>
++      <scope>test</scope>
++    </dependency>
++    <dependency>
++      <groupId>org.springframework.boot</groupId>
++      <artifactId>spring-boot-starter-webmvc-test</artifactId>
++      <scope>test</scope>
++    </dependency>
++  </dependencies>
++  <build>
++    <plugins>
++      <plugin>
++        <groupId>org.springframework.boot</groupId>
++        <artifactId>spring-boot-maven-plugin</artifactId>
++      </plugin>
++    </plugins>
++  </build>
++</project>
+diff --git a/shortener/src/main/java/dev/shortener/app/ShortenerApplication.java b/shortener/src/main/java/dev/shortener/app/ShortenerApplication.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..44279d7cc8e9322827dc6786590ee0b5aaa4d7d9
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/ShortenerApplication.java
+@@ -0,0 +1,22 @@
++package dev.shortener.app;
++
++import java.time.Clock;
++
++import org.springframework.boot.SpringApplication;
++import org.springframework.boot.autoconfigure.SpringBootApplication;
++import org.springframework.context.annotation.Bean;
++
++/** Entry point of the URL shortener service. */
++@SpringBootApplication
++public class ShortenerApplication {
++
++    public static void main(String[] args) {
++        SpringApplication.run(ShortenerApplication.class, args);
++    }
++
++    /** UTC clock shared by everything that stamps or compares times; replaceable in tests. */
++    @Bean
++    Clock clock() {
++        return Clock.systemUTC();
++    }
++}
+diff --git a/shortener/src/main/resources/application.yml b/shortener/src/main/resources/application.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..06e3eb132d0adac6594090c30c6ec4fa572b473c
+--- /dev/null
++++ b/shortener/src/main/resources/application.yml
+@@ -0,0 +1,38 @@
++spring:
++  application:
++    name: shortener
++  datasource:
++    url: ${SHORTENER_DB_URL}
++    username: ${SHORTENER_DB_USER:postgres}
++    password: ${SHORTENER_DB_PASSWORD:}
++    hikari:
++      maximum-pool-size: 10
++      connection-timeout: 5000
++  flyway:
++    locations: classpath:db/migration
++  mvc:
++    problemdetails:
++      enabled: true
++
++server:
++  port: ${SERVER_PORT:8080}
++  error:
++    include-stacktrace: never
++    include-message: never
++  tomcat:
++    max-swallow-size: 64KB
++  max-http-request-header-size: 16KB
++
++shortener:
++  base-url: ${SHORTENER_BASE_URL:http://localhost:8080}
++
++management:
++  endpoints:
++    web:
++      exposure:
++        include: health
++  endpoint:
++    health:
++      show-details: never
++      probes:
++        enabled: false
+diff --git a/shortener/src/main/resources/db/migration/V1__links.sql b/shortener/src/main/resources/db/migration/V1__links.sql
+new file mode 100644
+index 0000000000000000000000000000000000000000..b4e66a938a9b89319ba93ff95bba4de2a044a89a
+--- /dev/null
++++ b/shortener/src/main/resources/db/migration/V1__links.sql
+@@ -0,0 +1,11 @@
++-- Short links. The code is the public identifier; id is an internal surrogate key so
++-- dependent tables never have to reference the public code.
++CREATE TABLE links (
++    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
++    code       VARCHAR(7)  NOT NULL,
++    url        TEXT        NOT NULL,
++    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
++    CONSTRAINT links_code_key UNIQUE (code),
++    CONSTRAINT links_code_format CHECK (code ~ '^[0-9A-Za-z]{7}$'),
++    CONSTRAINT links_url_length CHECK (char_length(url) BETWEEN 1 AND 2048)
++);
+diff --git a/shortener/src/main/java/dev/shortener/app/code/CodeGenerator.java b/shortener/src/main/java/dev/shortener/app/code/CodeGenerator.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..b633cdbd7d5b0f480701659969849e689e93ad71
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/code/CodeGenerator.java
+@@ -0,0 +1,9 @@
++package dev.shortener.app.code;
++
++/** Produces candidate short codes. Uniqueness is enforced by storage, not by the generator. */
++@FunctionalInterface
++public interface CodeGenerator {
++
++    /** Returns a new code that satisfies {@link ShortCodeFormat#isWellFormed(CharSequence)}. */
++    String next();
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/code/SecureRandomCodeGenerator.java b/shortener/src/main/java/dev/shortener/app/code/SecureRandomCodeGenerator.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..a61b1f4c6227d842bf6cd188fbbeee440c38a25a
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/code/SecureRandomCodeGenerator.java
+@@ -0,0 +1,35 @@
++package dev.shortener.app.code;
++
++import java.security.SecureRandom;
++import java.util.Objects;
++import java.util.random.RandomGenerator;
++
++/**
++ * Draws each character uniformly from {@link ShortCodeFormat#ALPHABET} using a
++ * cryptographically strong source, so codes cannot be predicted or enumerated from
++ * previously issued ones. Thread safe when the underlying source is (SecureRandom is).
++ */
++public final class SecureRandomCodeGenerator implements CodeGenerator {
++
++    private final RandomGenerator random;
++
++    public SecureRandomCodeGenerator() {
++        this(new SecureRandom());
++    }
++
++    /** Uses the given source; intended for tests that need a deterministic sequence. */
++    public SecureRandomCodeGenerator(RandomGenerator random) {
++        this.random = Objects.requireNonNull(random, "random");
++    }
++
++    @Override
++    public String next() {
++        char[] code = new char[ShortCodeFormat.LENGTH];
++        int alphabetSize = ShortCodeFormat.ALPHABET.length();
++        for (int i = 0; i < code.length; i++) {
++            // nextInt(bound) is unbiased (rejection sampling), unlike nextInt() % bound.
++            code[i] = ShortCodeFormat.ALPHABET.charAt(random.nextInt(alphabetSize));
++        }
++        return new String(code);
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/code/ShortCodeFormat.java b/shortener/src/main/java/dev/shortener/app/code/ShortCodeFormat.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..cabe5739de3e23c0a7aad567646ab8616d6cb6f1
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/code/ShortCodeFormat.java
+@@ -0,0 +1,39 @@
++package dev.shortener.app.code;
++
++/**
++ * The public short-code format: exactly {@value #LENGTH} characters from {@code [0-9A-Za-z]}.
++ *
++ * <p>62^7 (about 3.5 * 10^12) possible codes keeps random collisions rare for any realistic
++ * number of links while staying short enough to type.
++ */
++public final class ShortCodeFormat {
++
++    /** Allowed characters, in a fixed order; index = digit value. */
++    public static final String ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
++
++    /** Number of characters in every code. */
++    public static final int LENGTH = 7;
++
++    private ShortCodeFormat() {
++    }
++
++    /**
++     * Returns whether {@code candidate} is a well-formed code. Cheap and allocation free, so
++     * callers can reject malformed input before touching storage.
++     */
++    public static boolean isWellFormed(CharSequence candidate) {
++        if (candidate == null || candidate.length() != LENGTH) {
++            return false;
++        }
++        for (int i = 0; i < LENGTH; i++) {
++            if (!isAlphabetChar(candidate.charAt(i))) {
++                return false;
++            }
++        }
++        return true;
++    }
++
++    private static boolean isAlphabetChar(char c) {
++        return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/code/SecureRandomCodeGeneratorTest.java b/shortener/src/test/java/dev/shortener/app/code/SecureRandomCodeGeneratorTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..5cf09197fcba3b1416e61671c75ff2959aac2284
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/code/SecureRandomCodeGeneratorTest.java
+@@ -0,0 +1,69 @@
++package dev.shortener.app.code;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatNullPointerException;
++
++import java.util.HashSet;
++import java.util.Random;
++import java.util.Set;
++
++import org.junit.jupiter.api.Test;
++
++class SecureRandomCodeGeneratorTest {
++
++    private final CodeGenerator generator = new SecureRandomCodeGenerator();
++
++    @Test
++    void generatesWellFormedCodes() {
++        for (int i = 0; i < 10_000; i++) {
++            String code = generator.next();
++            assertThat(code).hasSize(ShortCodeFormat.LENGTH);
++            assertThat(ShortCodeFormat.isWellFormed(code)).as(code).isTrue();
++        }
++    }
++
++    @Test
++    void codesAreDistinctInPractice() {
++        Set<String> seen = new HashSet<>();
++        for (int i = 0; i < 100_000; i++) {
++            seen.add(generator.next());
++        }
++        // Birthday bound for 1e5 draws from 62^7: expected collisions ~0.0014.
++        assertThat(seen).hasSizeGreaterThanOrEqualTo(99_999);
++    }
++
++    @Test
++    void charactersAreRoughlyUniformAcrossTheAlphabet() {
++        int alphabetSize = ShortCodeFormat.ALPHABET.length();
++        long[] counts = new long[alphabetSize];
++        int codes = 20_000;
++        for (int i = 0; i < codes; i++) {
++            for (char c : generator.next().toCharArray()) {
++                counts[ShortCodeFormat.ALPHABET.indexOf(c)]++;
++            }
++        }
++        double expected = (double) codes * ShortCodeFormat.LENGTH / alphabetSize;
++        double chiSquare = 0;
++        for (long count : counts) {
++            assertThat(count).as("every character occurs").isPositive();
++            chiSquare += (count - expected) * (count - expected) / expected;
++        }
++        // 61 degrees of freedom; the 99.99th percentile is about 117. A biased generator
++        // (for example modulo bias or a missing character) lands far above this.
++        assertThat(chiSquare).isLessThan(117.0);
++    }
++
++    @Test
++    void sameSeedGivesSameSequence() {
++        CodeGenerator a = new SecureRandomCodeGenerator(new Random(42));
++        CodeGenerator b = new SecureRandomCodeGenerator(new Random(42));
++        for (int i = 0; i < 100; i++) {
++            assertThat(a.next()).isEqualTo(b.next());
++        }
++    }
++
++    @Test
++    void rejectsNullSource() {
++        assertThatNullPointerException().isThrownBy(() -> new SecureRandomCodeGenerator(null));
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/code/ShortCodeFormatTest.java b/shortener/src/test/java/dev/shortener/app/code/ShortCodeFormatTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..3c2f6f3058e75f86dab994abb81656a5671812e6
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/code/ShortCodeFormatTest.java
+@@ -0,0 +1,60 @@
++package dev.shortener.app.code;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import java.util.stream.Collectors;
++
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.NullAndEmptySource;
++import org.junit.jupiter.params.provider.ValueSource;
++
++class ShortCodeFormatTest {
++
++    @Test
++    void alphabetIsTheSixtyTwoAsciiAlphanumericsWithoutDuplicates() {
++        String alphabet = ShortCodeFormat.ALPHABET;
++        assertThat(alphabet).hasSize(62);
++        assertThat(alphabet.chars().distinct().count()).isEqualTo(62);
++        assertThat(alphabet).matches("[0-9A-Za-z]+");
++    }
++
++    @Test
++    void lengthIsSeven() {
++        assertThat(ShortCodeFormat.LENGTH).isEqualTo(7);
++    }
++
++    @ParameterizedTest
++    @ValueSource(strings = {"abc1234", "0000000", "zzzzzzz", "AbCdEf9", "Z0z9A1a"})
++    void acceptsSevenAlphanumerics(String code) {
++        assertThat(ShortCodeFormat.isWellFormed(code)).isTrue();
++    }
++
++    @ParameterizedTest
++    @NullAndEmptySource
++    @ValueSource(strings = {
++        "abc123", "abc12345", "abc-123", "abc_123", "abc 123", " abc123", "abc123\n",
++        "abc.123", "abc/123", "abc%201", "abcé23", "abc٣123", "ａbc1234", "api", "actuator"})
++    void rejectsAnythingElse(String code) {
++        assertThat(ShortCodeFormat.isWellFormed(code)).isFalse();
++    }
++
++    @Test
++    void everyAlphabetCharacterIsAcceptedInEveryPosition() {
++        for (char c : ShortCodeFormat.ALPHABET.toCharArray()) {
++            String code = String.valueOf(c).repeat(ShortCodeFormat.LENGTH);
++            assertThat(ShortCodeFormat.isWellFormed(code)).as(code).isTrue();
++        }
++    }
++
++    @Test
++    void noOtherAsciiCharacterIsAccepted() {
++        String others = java.util.stream.IntStream.range(0, 128)
++                .filter(c -> ShortCodeFormat.ALPHABET.indexOf(c) < 0)
++                .mapToObj(c -> String.valueOf((char) c))
++                .collect(Collectors.joining());
++        for (char c : others.toCharArray()) {
++            assertThat(ShortCodeFormat.isWellFormed("abc" + c + "123")).as("char %d", (int) c).isFalse();
++        }
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/link/CodeSpaceExhaustedException.java b/shortener/src/main/java/dev/shortener/app/link/CodeSpaceExhaustedException.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..355c1c5dd6ff4221d9c6f2a3b4e566a6f4145917
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/link/CodeSpaceExhaustedException.java
+@@ -0,0 +1,9 @@
++package dev.shortener.app.link;
++
++/** Every attempt to find a free code collided with an existing one. */
++public class CodeSpaceExhaustedException extends RuntimeException {
++
++    public CodeSpaceExhaustedException(int attempts) {
++        super("no free short code after " + attempts + " attempts");
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/link/DestinationUrlValidator.java b/shortener/src/main/java/dev/shortener/app/link/DestinationUrlValidator.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..31aee8494c8c02c8117092e30efcc11bdbdbd906
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/link/DestinationUrlValidator.java
+@@ -0,0 +1,69 @@
++package dev.shortener.app.link;
++
++import java.net.URI;
++import java.net.URISyntaxException;
++import java.util.Locale;
++import java.util.Set;
++
++import org.springframework.stereotype.Component;
++
++/**
++ * Checks that a destination is an absolute {@code http}/{@code https} URL with a host part and
++ * at most {@value #MAX_LENGTH} characters. Purely syntactic: the destination is never fetched.
++ */
++@Component
++public class DestinationUrlValidator {
++
++    public static final int MAX_LENGTH = 2048;
++
++    private static final Set<String> ALLOWED_SCHEMES = Set.of("http", "https");
++
++    /**
++     * Returns the parsed URL.
++     *
++     * @throws InvalidUrlException with a client-safe reason when the URL is not acceptable
++     */
++    public URI validate(String url) {
++        if (url == null || url.isEmpty()) {
++            throw new InvalidUrlException("url is required");
++        }
++        if (url.length() > MAX_LENGTH) {
++            throw new InvalidUrlException("url must be at most " + MAX_LENGTH + " characters");
++        }
++        URI uri;
++        try {
++            uri = new URI(url);
++        } catch (URISyntaxException e) {
++            throw new InvalidUrlException("url is not a valid URI");
++        }
++        if (!uri.isAbsolute() || uri.isOpaque()) {
++            throw new InvalidUrlException("url must be absolute");
++        }
++        if (!ALLOWED_SCHEMES.contains(uri.getScheme().toLowerCase(Locale.ROOT))) {
++            throw new InvalidUrlException("url scheme must be http or https");
++        }
++        if (!hasHost(uri)) {
++            throw new InvalidUrlException("url must have a host");
++        }
++        return uri;
++    }
++
++    /**
++     * {@link URI#getHost()} is null for hosts outside RFC 2396 hostname syntax (for example
++     * numeric forms such as {@code 2130706433}) even though browsers accept them, so this looks at
++     * the raw authority instead: something must remain after removing user info and port.
++     */
++    private static boolean hasHost(URI uri) {
++        String authority = uri.getRawAuthority();
++        if (authority == null) {
++            return false;
++        }
++        String hostAndPort = authority.substring(authority.lastIndexOf('@') + 1);
++        if (hostAndPort.startsWith("[")) {
++            return hostAndPort.indexOf(']') > 1;
++        }
++        int colon = hostAndPort.indexOf(':');
++        String host = colon < 0 ? hostAndPort : hostAndPort.substring(0, colon);
++        return !host.isEmpty();
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/link/InvalidUrlException.java b/shortener/src/main/java/dev/shortener/app/link/InvalidUrlException.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ac3d357a0b5892c52732bc9b6712ddc0a92c86c
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/link/InvalidUrlException.java
+@@ -0,0 +1,9 @@
++package dev.shortener.app.link;
++
++/** The submitted destination URL is not acceptable. The message is safe to show to clients. */
++public class InvalidUrlException extends RuntimeException {
++
++    public InvalidUrlException(String message) {
++        super(message);
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/link/Link.java b/shortener/src/main/java/dev/shortener/app/link/Link.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..09aa3e39dc8061a2fc285406d90811c37f74b4e0
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/link/Link.java
+@@ -0,0 +1,7 @@
++package dev.shortener.app.link;
++
++import java.time.Instant;
++
++/** A stored short link. {@code id} is internal; {@code code} is the public identifier. */
++public record Link(long id, String code, String url, Instant createdAt) {
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/link/LinkConfiguration.java b/shortener/src/main/java/dev/shortener/app/link/LinkConfiguration.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..6fac5523c97bb91bd2e27055757af7b9e10421b6
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/link/LinkConfiguration.java
+@@ -0,0 +1,17 @@
++package dev.shortener.app.link;
++
++import org.springframework.context.annotation.Bean;
++import org.springframework.context.annotation.Configuration;
++
++import dev.shortener.app.code.CodeGenerator;
++import dev.shortener.app.code.SecureRandomCodeGenerator;
++
++/** Wires the framework-free code generator into the application context. */
++@Configuration(proxyBeanMethods = false)
++class LinkConfiguration {
++
++    @Bean
++    CodeGenerator codeGenerator() {
++        return new SecureRandomCodeGenerator();
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/link/LinkNotFoundException.java b/shortener/src/main/java/dev/shortener/app/link/LinkNotFoundException.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..6457af6e487e9bf390edfaff755fd8899742f8e5
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/link/LinkNotFoundException.java
+@@ -0,0 +1,9 @@
++package dev.shortener.app.link;
++
++/** No link exists for the requested code (or the code is malformed). */
++public class LinkNotFoundException extends RuntimeException {
++
++    public LinkNotFoundException() {
++        super("link not found");
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/link/LinkRepository.java b/shortener/src/main/java/dev/shortener/app/link/LinkRepository.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..979ac6ea66ea594445332ac4366d4420563edf1d
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/link/LinkRepository.java
+@@ -0,0 +1,53 @@
++package dev.shortener.app.link;
++
++import java.sql.ResultSet;
++import java.sql.SQLException;
++import java.time.Instant;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.Optional;
++
++import org.springframework.dao.DuplicateKeyException;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.stereotype.Repository;
++
++/** JDBC access to the {@code links} table. */
++@Repository
++public class LinkRepository {
++
++    private final JdbcClient jdbc;
++
++    public LinkRepository(JdbcClient jdbc) {
++        this.jdbc = jdbc;
++    }
++
++    /**
++     * Inserts a link.
++     *
++     * @throws DuplicateKeyException if {@code code} is already taken
++     */
++    public Link insert(String code, String url, Instant createdAt) {
++        long id = jdbc.sql("INSERT INTO links (code, url, created_at) VALUES (:code, :url, :createdAt) RETURNING id")
++                .param("code", code)
++                .param("url", url)
++                .param("createdAt", OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC))
++                .query(Long.class)
++                .single();
++        return new Link(id, code, url, createdAt);
++    }
++
++    public Optional<Link> findByCode(String code) {
++        return jdbc.sql("SELECT id, code, url, created_at FROM links WHERE code = :code")
++                .param("code", code)
++                .query(LinkRepository::mapRow)
++                .optional();
++    }
++
++    private static Link mapRow(ResultSet rs, int rowNum) throws SQLException {
++        return new Link(
++                rs.getLong("id"),
++                rs.getString("code"),
++                rs.getString("url"),
++                rs.getObject("created_at", OffsetDateTime.class).toInstant());
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/link/LinkService.java b/shortener/src/main/java/dev/shortener/app/link/LinkService.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..5b6796bbd8edea43354961508b0b0fe6ce3d38b0
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/link/LinkService.java
+@@ -0,0 +1,73 @@
++package dev.shortener.app.link;
++
++import java.time.Clock;
++import java.time.Instant;
++import java.time.temporal.ChronoUnit;
++
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
++import org.springframework.dao.DuplicateKeyException;
++import org.springframework.stereotype.Service;
++
++import dev.shortener.app.code.CodeGenerator;
++import dev.shortener.app.code.ShortCodeFormat;
++
++/** Creates and looks up short links. */
++@Service
++public class LinkService {
++
++    /** Retries after the first collision; the database unique constraint is the arbiter. */
++    static final int MAX_RETRIES = 5;
++
++    private static final Logger log = LoggerFactory.getLogger(LinkService.class);
++
++    private final LinkRepository repository;
++    private final CodeGenerator codeGenerator;
++    private final DestinationUrlValidator urlValidator;
++    private final Clock clock;
++
++    public LinkService(LinkRepository repository, CodeGenerator codeGenerator,
++            DestinationUrlValidator urlValidator, Clock clock) {
++        this.repository = repository;
++        this.codeGenerator = codeGenerator;
++        this.urlValidator = urlValidator;
++        this.clock = clock;
++    }
++
++    /**
++     * Stores a new link for {@code url} under a fresh random code. The same URL submitted twice
++     * gets two codes (no deduplication).
++     *
++     * @throws InvalidUrlException if the URL is not acceptable
++     * @throws CodeSpaceExhaustedException if no free code was found within the retry budget
++     */
++    public Link create(String url) {
++        urlValidator.validate(url);
++        // PostgreSQL stores microseconds; truncate so the returned value equals the stored one.
++        Instant createdAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
++        int attempts = MAX_RETRIES + 1;
++        for (int attempt = 1; attempt <= attempts; attempt++) {
++            String code = codeGenerator.next();
++            try {
++                Link link = repository.insert(code, url, createdAt);
++                log.info("Created link code={}", code);
++                return link;
++            } catch (DuplicateKeyException collision) {
++                log.warn("Short code collision code={} attempt={}/{}", code, attempt, attempts);
++            }
++        }
++        throw new CodeSpaceExhaustedException(attempts);
++    }
++
++    /**
++     * Returns the link for {@code code}. Malformed codes are rejected without a database query.
++     *
++     * @throws LinkNotFoundException if the code is malformed or unknown
++     */
++    public Link get(String code) {
++        if (!ShortCodeFormat.isWellFormed(code)) {
++            throw new LinkNotFoundException();
++        }
++        return repository.findByCode(code).orElseThrow(LinkNotFoundException::new);
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/web/JsonBodyReader.java b/shortener/src/main/java/dev/shortener/app/web/JsonBodyReader.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..001d88903915b5526eafeb4d70282e9f69aaabe7
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/web/JsonBodyReader.java
+@@ -0,0 +1,57 @@
++package dev.shortener.app.web;
++
++import java.io.IOException;
++import java.io.InputStream;
++
++import jakarta.servlet.http.HttpServletRequest;
++
++import org.springframework.stereotype.Component;
++
++import tools.jackson.core.JacksonException;
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++
++/**
++ * Reads a bounded JSON object request body. Reading the body here, rather than through message
++ * converters, caps memory use per request and maps every non-JSON body (whatever its declared
++ * content type) to one client error.
++ */
++@Component
++public class JsonBodyReader {
++
++    /** Enough for a maximum-length URL even with every character JSON-escaped, plus fields. */
++    public static final int MAX_BODY_BYTES = 16 * 1024;
++
++    private final JsonMapper jsonMapper;
++
++    public JsonBodyReader(JsonMapper jsonMapper) {
++        this.jsonMapper = jsonMapper;
++    }
++
++    /**
++     * @throws RequestTooLargeException if the body exceeds {@value #MAX_BODY_BYTES} bytes
++     * @throws MalformedRequestException if the body is not a JSON object
++     */
++    public JsonNode readObject(HttpServletRequest request) throws IOException {
++        if (request.getContentLengthLong() > MAX_BODY_BYTES) {
++            throw new RequestTooLargeException(MAX_BODY_BYTES);
++        }
++        byte[] body;
++        try (InputStream in = request.getInputStream()) {
++            body = in.readNBytes(MAX_BODY_BYTES + 1);
++        }
++        if (body.length > MAX_BODY_BYTES) {
++            throw new RequestTooLargeException(MAX_BODY_BYTES);
++        }
++        JsonNode node;
++        try {
++            node = jsonMapper.readTree(body);
++        } catch (JacksonException e) {
++            throw new MalformedRequestException("request body is not valid JSON");
++        }
++        if (node == null || !node.isObject()) {
++            throw new MalformedRequestException("request body must be a JSON object");
++        }
++        return node;
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/web/LinkController.java b/shortener/src/main/java/dev/shortener/app/web/LinkController.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..ce748251f4c8a2bae4ce80df7ee26f9b4e8fa6c1
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/web/LinkController.java
+@@ -0,0 +1,53 @@
++package dev.shortener.app.web;
++
++import java.io.IOException;
++import java.net.URI;
++
++import jakarta.servlet.http.HttpServletRequest;
++
++import org.springframework.http.ResponseEntity;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++import tools.jackson.databind.JsonNode;
++
++import dev.shortener.app.link.Link;
++import dev.shortener.app.link.LinkService;
++
++/** Management API: create a link and read it back. */
++@RestController
++@RequestMapping("/api/links")
++public class LinkController {
++
++    private final LinkService links;
++    private final JsonBodyReader bodyReader;
++    private final ShortUrlBuilder shortUrls;
++
++    public LinkController(LinkService links, JsonBodyReader bodyReader, ShortUrlBuilder shortUrls) {
++        this.links = links;
++        this.bodyReader = bodyReader;
++        this.shortUrls = shortUrls;
++    }
++
++    @PostMapping
++    public ResponseEntity<LinkResponse> create(HttpServletRequest request) throws IOException {
++        JsonNode body = bodyReader.readObject(request);
++        Link link = links.create(stringField(body, "url"));
++        return ResponseEntity.created(URI.create("/api/links/" + link.code()))
++                .body(LinkResponse.of(link, shortUrls));
++    }
++
++    @GetMapping("/{code}")
++    public LinkResponse get(@PathVariable String code) {
++        return LinkResponse.of(links.get(code), shortUrls);
++    }
++
++    /** Returns the field when it is a JSON string; null when absent, null or another type. */
++    private static String stringField(JsonNode body, String name) {
++        JsonNode value = body.get(name);
++        return value != null && value.isString() ? value.stringValue() : null;
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/web/LinkResponse.java b/shortener/src/main/java/dev/shortener/app/web/LinkResponse.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..d363618aeb8d7e3b24dfae9d212eec0ffab79047
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/web/LinkResponse.java
+@@ -0,0 +1,12 @@
++package dev.shortener.app.web;
++
++import dev.shortener.app.link.Link;
++
++/** JSON representation of a link, shared by create and get. */
++public record LinkResponse(String code, String shortUrl, String url, String createdAt) {
++
++    static LinkResponse of(Link link, ShortUrlBuilder shortUrls) {
++        return new LinkResponse(link.code(), shortUrls.forCode(link.code()), link.url(),
++                link.createdAt().toString());
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/web/MalformedRequestException.java b/shortener/src/main/java/dev/shortener/app/web/MalformedRequestException.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..514f6506a8f9ec61850279a617755073292562eb
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/web/MalformedRequestException.java
+@@ -0,0 +1,9 @@
++package dev.shortener.app.web;
++
++/** The request body could not be read as the expected JSON. Message is client safe. */
++public class MalformedRequestException extends RuntimeException {
++
++    public MalformedRequestException(String message) {
++        super(message);
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/web/ProblemResponses.java b/shortener/src/main/java/dev/shortener/app/web/ProblemResponses.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..e1ee5003f97390e3cad01e515c55ca70104a3470
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/web/ProblemResponses.java
+@@ -0,0 +1,77 @@
++package dev.shortener.app.web;
++
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
++import org.springframework.dao.DataAccessResourceFailureException;
++import org.springframework.http.HttpStatus;
++import org.springframework.http.MediaType;
++import org.springframework.http.ProblemDetail;
++import org.springframework.http.ResponseEntity;
++import org.springframework.web.bind.annotation.ExceptionHandler;
++import org.springframework.web.bind.annotation.RestControllerAdvice;
++import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
++
++import dev.shortener.app.link.CodeSpaceExhaustedException;
++import dev.shortener.app.link.InvalidUrlException;
++import dev.shortener.app.link.LinkNotFoundException;
++
++/**
++ * Maps every error to an RFC 9457 {@code application/problem+json} body with {@code status},
++ * {@code title} and, where a client can act on it, a machine-readable {@code code}. Spring MVC's
++ * own exceptions (unknown route, wrong method, ...) are handled by the superclass, which also
++ * produces problem details.
++ */
++@RestControllerAdvice
++public class ProblemResponses extends ResponseEntityExceptionHandler {
++
++    private static final Logger log = LoggerFactory.getLogger(ProblemResponses.class);
++
++    @ExceptionHandler(InvalidUrlException.class)
++    ResponseEntity<ProblemDetail> invalidUrl(InvalidUrlException e) {
++        return problem(HttpStatus.BAD_REQUEST, "invalid_url", e.getMessage());
++    }
++
++    @ExceptionHandler(MalformedRequestException.class)
++    ResponseEntity<ProblemDetail> malformedRequest(MalformedRequestException e) {
++        return problem(HttpStatus.BAD_REQUEST, "malformed_request", e.getMessage());
++    }
++
++    @ExceptionHandler(RequestTooLargeException.class)
++    ResponseEntity<ProblemDetail> requestTooLarge(RequestTooLargeException e) {
++        return problem(HttpStatus.CONTENT_TOO_LARGE, "request_too_large", e.getMessage());
++    }
++
++    @ExceptionHandler(LinkNotFoundException.class)
++    ResponseEntity<ProblemDetail> notFound(LinkNotFoundException e) {
++        return problem(HttpStatus.NOT_FOUND, "not_found", "no link exists for this code");
++    }
++
++    @ExceptionHandler(CodeSpaceExhaustedException.class)
++    ResponseEntity<ProblemDetail> codeSpaceExhausted(CodeSpaceExhaustedException e) {
++        log.error("Could not allocate a short code: {}", e.getMessage());
++        return problem(HttpStatus.SERVICE_UNAVAILABLE, "code_space_exhausted",
++                "could not allocate a short code, try again later");
++    }
++
++    @ExceptionHandler(DataAccessResourceFailureException.class)
++    ResponseEntity<ProblemDetail> databaseUnavailable(DataAccessResourceFailureException e) {
++        log.error("Database unavailable: {}", e.getMessage());
++        return problem(HttpStatus.SERVICE_UNAVAILABLE, "service_unavailable",
++                "storage is temporarily unavailable");
++    }
++
++    @ExceptionHandler(RuntimeException.class)
++    ResponseEntity<ProblemDetail> unexpected(RuntimeException e) {
++        log.error("Unhandled error", e);
++        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", "unexpected server error");
++    }
++
++    /** Builds a problem response; shared with other controllers' advice via the same shape. */
++    public static ResponseEntity<ProblemDetail> problem(HttpStatus status, String code, String detail) {
++        ProblemDetail body = ProblemDetail.forStatusAndDetail(status, detail);
++        body.setProperty("code", code);
++        return ResponseEntity.status(status)
++                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
++                .body(body);
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/web/RedirectController.java b/shortener/src/main/java/dev/shortener/app/web/RedirectController.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..e89006de54e051e7d62a84c7a558ee1aaa705112
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/web/RedirectController.java
+@@ -0,0 +1,41 @@
++package dev.shortener.app.web;
++
++import java.net.URI;
++import java.util.Set;
++
++import org.springframework.http.CacheControl;
++import org.springframework.http.HttpStatus;
++import org.springframework.http.ResponseEntity;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RestController;
++
++import dev.shortener.app.link.Link;
++import dev.shortener.app.link.LinkNotFoundException;
++import dev.shortener.app.link.LinkService;
++
++/** Public redirect endpoint: {@code GET /{code}}. */
++@RestController
++public class RedirectController {
++
++    /** First path segments owned by the API and operations endpoints; never short codes. */
++    static final Set<String> RESERVED_SEGMENTS = Set.of("api", "actuator");
++
++    private final LinkService links;
++
++    public RedirectController(LinkService links) {
++        this.links = links;
++    }
++
++    @GetMapping("/{code}")
++    public ResponseEntity<Void> redirect(@PathVariable String code) {
++        if (RESERVED_SEGMENTS.contains(code)) {
++            throw new LinkNotFoundException();
++        }
++        Link link = links.get(code);
++        return ResponseEntity.status(HttpStatus.FOUND)
++                .location(URI.create(link.url()))
++                .cacheControl(CacheControl.noStore())
++                .build();
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/web/RequestTooLargeException.java b/shortener/src/main/java/dev/shortener/app/web/RequestTooLargeException.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..042139c8ff713ff6ddd058e3ea2efc0cbfa1e4a5
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/web/RequestTooLargeException.java
+@@ -0,0 +1,9 @@
++package dev.shortener.app.web;
++
++/** The request body exceeds the configured limit. */
++public class RequestTooLargeException extends RuntimeException {
++
++    public RequestTooLargeException(int limitBytes) {
++        super("request body must be at most " + limitBytes + " bytes");
++    }
++}
+diff --git a/shortener/src/main/java/dev/shortener/app/web/ShortUrlBuilder.java b/shortener/src/main/java/dev/shortener/app/web/ShortUrlBuilder.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..e95d0ad00dde3cfda69dafcd92bba5094eded99d
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/web/ShortUrlBuilder.java
+@@ -0,0 +1,27 @@
++package dev.shortener.app.web;
++
++import org.springframework.beans.factory.annotation.Value;
++import org.springframework.stereotype.Component;
++
++/** Builds public short URLs from {@code SHORTENER_BASE_URL}. */
++@Component
++public class ShortUrlBuilder {
++
++    private final String baseUrl;
++
++    public ShortUrlBuilder(@Value("${shortener.base-url}") String baseUrl) {
++        this.baseUrl = stripTrailingSlashes(baseUrl.trim());
++    }
++
++    public String forCode(String code) {
++        return baseUrl + "/" + code;
++    }
++
++    private static String stripTrailingSlashes(String value) {
++        int end = value.length();
++        while (end > 0 && value.charAt(end - 1) == '/') {
++            end--;
++        }
++        return value.substring(0, end);
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/link/CodeCollisionIntegrationTest.java b/shortener/src/test/java/dev/shortener/app/link/CodeCollisionIntegrationTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..9344e7c889e3ab3b88b8abe3ad04fbf51608a3de
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/link/CodeCollisionIntegrationTest.java
+@@ -0,0 +1,60 @@
++package dev.shortener.app.link;
++
++import static org.mockito.Mockito.when;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import java.time.Instant;
++
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.http.MediaType;
++import org.springframework.test.context.bean.override.mockito.MockitoBean;
++import org.springframework.test.web.servlet.MockMvc;
++
++import dev.shortener.app.code.CodeGenerator;
++import dev.shortener.app.web.IntegrationTest;
++
++/** The database unique constraint drives the retry loop; exhausting it yields a 503 problem. */
++@IntegrationTest
++class CodeCollisionIntegrationTest {
++
++    private static final String TAKEN = "TakenCd";
++
++    @MockitoBean
++    CodeGenerator codes;
++
++    @Autowired
++    LinkRepository repository;
++
++    @Autowired
++    MockMvc mvc;
++
++    @Test
++    void exhaustedRetriesReturn503() throws Exception {
++        if (repository.findByCode(TAKEN).isEmpty()) {
++            repository.insert(TAKEN, "https://example.com/taken", Instant.now());
++        }
++        when(codes.next()).thenReturn(TAKEN);
++
++        mvc.perform(post("/api/links").contentType(MediaType.APPLICATION_JSON)
++                        .content("{\"url\":\"https://example.com/new\"}"))
++                .andExpect(status().isServiceUnavailable())
++                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
++                .andExpect(jsonPath("$.code").value("code_space_exhausted"));
++    }
++
++    @Test
++    void collisionThenFreeCodeSucceeds() throws Exception {
++        if (repository.findByCode(TAKEN).isEmpty()) {
++            repository.insert(TAKEN, "https://example.com/taken", Instant.now());
++        }
++        when(codes.next()).thenReturn(TAKEN, TAKEN, "FreeCd" + (char) ('a' + (int) (System.nanoTime() % 26)));
++
++        mvc.perform(post("/api/links").contentType(MediaType.APPLICATION_JSON)
++                        .content("{\"url\":\"https://example.com/new\"}"))
++                .andExpect(status().isCreated());
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/link/DestinationUrlValidatorTest.java b/shortener/src/test/java/dev/shortener/app/link/DestinationUrlValidatorTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..6aafd2f0a6d9a334079bcaa98a845e1b1f4c1cc7
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/link/DestinationUrlValidatorTest.java
+@@ -0,0 +1,41 @@
++package dev.shortener.app.link;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.NullAndEmptySource;
++import org.junit.jupiter.params.provider.ValueSource;
++
++class DestinationUrlValidatorTest {
++
++    private final DestinationUrlValidator validator = new DestinationUrlValidator();
++
++    @ParameterizedTest
++    @ValueSource(strings = {
++        "http://example.com", "https://example.com/", "HTTPS://EXAMPLE.COM/A", "https://example.com:8443/x?y=1#z",
++        "http://[2001:db8::1]/", "http://93.184.216.34/", "https://xn--bcher-kva.example/", "http://2130706433/"})
++    void accepts(String url) {
++        assertThat(validator.validate(url).toString()).isEqualTo(url);
++    }
++
++    @ParameterizedTest
++    @NullAndEmptySource
++    @ValueSource(strings = {
++        "example.com", "/path", "//example.com", "ftp://example.com", "file:///etc/passwd", "javascript:alert(1)",
++        "mailto:x@example.com", "http://", "http:///x", "http://:80/", "https://user@:443/", "http://[]/",
++        "http://exa mple.com", "http://example.com/\u0000", "http://example.com/<x>"})
++    void rejects(String url) {
++        assertThatThrownBy(() -> validator.validate(url)).isInstanceOf(InvalidUrlException.class);
++    }
++
++    @org.junit.jupiter.api.Test
++    void enforcesMaximumLength() {
++        String prefix = "https://example.com/";
++        String atLimit = prefix + "a".repeat(DestinationUrlValidator.MAX_LENGTH - prefix.length());
++        assertThat(validator.validate(atLimit)).isNotNull();
++        assertThatThrownBy(() -> validator.validate(atLimit + "a"))
++                .isInstanceOf(InvalidUrlException.class)
++                .hasMessageContaining("2048");
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/link/LinkRepositoryIntegrationTest.java b/shortener/src/test/java/dev/shortener/app/link/LinkRepositoryIntegrationTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..28b8710769cb38552913f5a6fcf20939259a8c18
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/link/LinkRepositoryIntegrationTest.java
+@@ -0,0 +1,58 @@
++package dev.shortener.app.link;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import java.time.Instant;
++import java.time.temporal.ChronoUnit;
++
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.dao.DataIntegrityViolationException;
++import org.springframework.dao.DuplicateKeyException;
++
++import dev.shortener.app.code.CodeGenerator;
++import dev.shortener.app.web.IntegrationTest;
++
++@IntegrationTest
++class LinkRepositoryIntegrationTest {
++
++    @Autowired
++    LinkRepository repository;
++
++    @Autowired
++    CodeGenerator codes;
++
++    @Test
++    void roundTripsLinks() {
++        String code = codes.next();
++        Instant createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
++        Link inserted = repository.insert(code, "https://example.com/round-trip", createdAt);
++
++        assertThat(inserted.id()).isPositive();
++        assertThat(repository.findByCode(code)).contains(inserted);
++    }
++
++    @Test
++    void duplicateCodeIsRejectedByTheDatabase() {
++        String code = codes.next();
++        repository.insert(code, "https://example.com/1", Instant.now());
++        assertThatThrownBy(() -> repository.insert(code, "https://example.com/2", Instant.now()))
++                .isInstanceOf(DuplicateKeyException.class);
++    }
++
++    @Test
++    void schemaEnforcesCodeFormatAndUrlLength() {
++        assertThatThrownBy(() -> repository.insert("bad-cod", "https://example.com", Instant.now()))
++                .isInstanceOf(DataIntegrityViolationException.class);
++        assertThatThrownBy(() -> repository.insert(codes.next(), "x".repeat(2049), Instant.now()))
++                .isInstanceOf(DataIntegrityViolationException.class);
++    }
++
++    @Test
++    void lookupIsCaseSensitive() {
++        String code = "aBcDeF" + codes.next().charAt(0);
++        repository.insert(code, "https://example.com/case", Instant.now());
++        assertThat(repository.findByCode(code.toUpperCase())).isEmpty();
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/link/LinkServiceTest.java b/shortener/src/test/java/dev/shortener/app/link/LinkServiceTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..b24575d62603690ad7e5a575f2e9fdc651b393fe
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/link/LinkServiceTest.java
+@@ -0,0 +1,85 @@
++package dev.shortener.app.link;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.ArgumentMatchers.anyString;
++import static org.mockito.ArgumentMatchers.eq;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.times;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.verifyNoInteractions;
++import static org.mockito.Mockito.when;
++
++import java.time.Clock;
++import java.time.Instant;
++import java.time.ZoneOffset;
++import java.util.Optional;
++
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.ValueSource;
++import org.springframework.dao.DuplicateKeyException;
++
++import dev.shortener.app.code.CodeGenerator;
++
++class LinkServiceTest {
++
++    private static final Instant NOW = Instant.parse("2026-01-02T03:04:05.123456789Z");
++
++    private final LinkRepository repository = mock(LinkRepository.class);
++    private final CodeGenerator generator = mock(CodeGenerator.class);
++    private final LinkService service = new LinkService(repository, generator, new DestinationUrlValidator(),
++            Clock.fixed(NOW, ZoneOffset.UTC));
++
++    @Test
++    void createStoresWithMicrosecondTimestamp() {
++        when(generator.next()).thenReturn("abcdefg");
++        Instant stored = Instant.parse("2026-01-02T03:04:05.123456Z");
++        Link link = new Link(1, "abcdefg", "https://example.com", stored);
++        when(repository.insert("abcdefg", "https://example.com", stored)).thenReturn(link);
++
++        assertThat(service.create("https://example.com")).isEqualTo(link);
++    }
++
++    @Test
++    void retriesAfterCollisionWithFreshCode() {
++        when(generator.next()).thenReturn("aaaaaaa", "bbbbbbb");
++        when(repository.insert(eq("aaaaaaa"), anyString(), any())).thenThrow(new DuplicateKeyException("dup"));
++        Link link = new Link(2, "bbbbbbb", "https://example.com", NOW);
++        when(repository.insert(eq("bbbbbbb"), anyString(), any())).thenReturn(link);
++
++        assertThat(service.create("https://example.com").code()).isEqualTo("bbbbbbb");
++    }
++
++    @Test
++    void givesUpAfterFiveRetries() {
++        when(generator.next()).thenReturn("aaaaaaa");
++        when(repository.insert(anyString(), anyString(), any())).thenThrow(new DuplicateKeyException("dup"));
++
++        assertThatThrownBy(() -> service.create("https://example.com"))
++                .isInstanceOf(CodeSpaceExhaustedException.class);
++        verify(generator, times(1 + LinkService.MAX_RETRIES)).next();
++        verify(repository, times(1 + LinkService.MAX_RETRIES)).insert(anyString(), anyString(), any());
++    }
++
++    @Test
++    void invalidUrlIsRejectedBeforeAnyCodeIsDrawn() {
++        assertThatThrownBy(() -> service.create("ftp://example.com"))
++                .isInstanceOf(InvalidUrlException.class);
++        verifyNoInteractions(generator, repository);
++    }
++
++    @ParameterizedTest
++    @ValueSource(strings = {"", "abc", "abcdefgh", "abc-efg", "api", "actuator"})
++    void malformedCodesNeverReachTheDatabase(String code) {
++        assertThatThrownBy(() -> service.get(code)).isInstanceOf(LinkNotFoundException.class);
++        verifyNoInteractions(repository);
++    }
++
++    @Test
++    void unknownWellFormedCodeIsNotFound() {
++        when(repository.findByCode("abcdefg")).thenReturn(Optional.empty());
++        assertThatThrownBy(() -> service.get("abcdefg")).isInstanceOf(LinkNotFoundException.class);
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/web/DatabaseAvailableCondition.java b/shortener/src/test/java/dev/shortener/app/web/DatabaseAvailableCondition.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..45a6b8fb2804712e5ed67e8743bd3cc6be64e045
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/web/DatabaseAvailableCondition.java
+@@ -0,0 +1,27 @@
++package dev.shortener.app.web;
++
++import org.junit.jupiter.api.extension.ConditionEvaluationResult;
++import org.junit.jupiter.api.extension.ExecutionCondition;
++import org.junit.jupiter.api.extension.ExtensionContext;
++
++/**
++ * Skips database-backed tests when neither {@code SHORTENER_DB_URL} nor {@code WORKFLOW_DB_URL}
++ * is set. Evaluated before the Spring context loads, so an unconfigured machine reports the
++ * tests as skipped instead of failing on a connection error.
++ */
++public class DatabaseAvailableCondition implements ExecutionCondition {
++
++    static final String[] URL_VARIABLES = {"SHORTENER_DB_URL", "WORKFLOW_DB_URL"};
++
++    @Override
++    public ConditionEvaluationResult evaluateExecutionCondition(ExtensionContext context) {
++        for (String variable : URL_VARIABLES) {
++            String value = System.getenv(variable);
++            if (value != null && !value.isBlank()) {
++                return ConditionEvaluationResult.enabled(variable + " is set");
++            }
++        }
++        return ConditionEvaluationResult.disabled(
++                "no database configured: set SHORTENER_DB_URL or run via tools/with-postgres.sh");
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/web/IntegrationTest.java b/shortener/src/test/java/dev/shortener/app/web/IntegrationTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..fd9beb02da849370f489f471ed8653668b1b48b5
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/web/IntegrationTest.java
+@@ -0,0 +1,26 @@
++package dev.shortener.app.web;
++
++import java.lang.annotation.Documented;
++import java.lang.annotation.ElementType;
++import java.lang.annotation.Retention;
++import java.lang.annotation.RetentionPolicy;
++import java.lang.annotation.Target;
++
++import org.junit.jupiter.api.extension.ExtendWith;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.test.context.ActiveProfiles;
++
++/**
++ * Full application context with MockMvc against a real PostgreSQL database (see
++ * {@code application-test.yml}). Skipped when no database is configured.
++ */
++@Target(ElementType.TYPE)
++@Retention(RetentionPolicy.RUNTIME)
++@Documented
++@ExtendWith(DatabaseAvailableCondition.class)
++@SpringBootTest
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++public @interface IntegrationTest {
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/web/LinkApiIntegrationTest.java b/shortener/src/test/java/dev/shortener/app/web/LinkApiIntegrationTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e626dfe7d8f1b28f52c98682e549f8e0d2aeca2
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/web/LinkApiIntegrationTest.java
+@@ -0,0 +1,174 @@
++package dev.shortener.app.web;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.hamcrest.Matchers.matchesPattern;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import java.time.Instant;
++import java.util.stream.Stream;
++
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.Arguments;
++import org.junit.jupiter.params.provider.MethodSource;
++import org.junit.jupiter.params.provider.ValueSource;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.http.MediaType;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.MvcResult;
++
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++
++@IntegrationTest
++class LinkApiIntegrationTest {
++
++    private static final String PROBLEM_JSON = "application/problem+json";
++
++    @Autowired
++    MockMvc mvc;
++
++    @Autowired
++    JsonMapper json;
++
++    @Test
++    void createReturns201WithLocationAndBody() throws Exception {
++        MvcResult result = mvc.perform(post("/api/links")
++                        .contentType(MediaType.APPLICATION_JSON)
++                        .content("{\"url\":\"https://example.com/path?q=1#frag\"}"))
++                .andExpect(status().isCreated())
++                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
++                .andExpect(jsonPath("$.code").value(matchesPattern("[0-9A-Za-z]{7}")))
++                .andExpect(jsonPath("$.url").value("https://example.com/path?q=1#frag"))
++                .andReturn();
++        JsonNode body = json.readTree(result.getResponse().getContentAsString());
++        String code = body.get("code").stringValue();
++        assertThat(result.getResponse().getHeader("Location")).isEqualTo("/api/links/" + code);
++        assertThat(body.get("shortUrl").stringValue()).isEqualTo("https://sho.rt/" + code);
++        Instant createdAt = Instant.parse(body.get("createdAt").stringValue());
++        assertThat(body.get("createdAt").stringValue()).endsWith("Z");
++        assertThat(createdAt).isBetween(Instant.now().minusSeconds(60), Instant.now().plusSeconds(1));
++    }
++
++    @Test
++    void getReturnsTheSameBodyAsCreate() throws Exception {
++        String created = create("https://example.com/get");
++        String code = json.readTree(created).get("code").stringValue();
++        mvc.perform(get("/api/links/" + code))
++                .andExpect(status().isOk())
++                .andExpect(content().json(created, org.springframework.test.json.JsonCompareMode.STRICT));
++    }
++
++    @Test
++    void sameUrlTwiceGivesTwoCodes() throws Exception {
++        String first = json.readTree(create("https://example.com/dup")).get("code").stringValue();
++        String second = json.readTree(create("https://example.com/dup")).get("code").stringValue();
++        assertThat(first).isNotEqualTo(second);
++    }
++
++    @Test
++    void acceptsUrlOfExactlyMaximumLength() throws Exception {
++        String prefix = "https://example.com/";
++        String url = prefix + "a".repeat(2048 - prefix.length());
++        mvc.perform(post("/api/links").contentType(MediaType.APPLICATION_JSON)
++                        .content("{\"url\":\"" + url + "\"}"))
++                .andExpect(status().isCreated())
++                .andExpect(jsonPath("$.url").value(url));
++    }
++
++    @Test
++    void acceptsUppercaseSchemeAndExtraFields() throws Exception {
++        mvc.perform(post("/api/links").contentType(MediaType.APPLICATION_JSON)
++                        .content("{\"url\":\"HTTPS://Example.com/\",\"note\":\"ignored\"}"))
++                .andExpect(status().isCreated());
++    }
++
++    static Stream<Arguments> invalidUrlBodies() {
++        String tooLong = "https://example.com/" + "a".repeat(2048 - 19);
++        return Stream.of(
++                Arguments.of("{}"),
++                Arguments.of("{\"url\":null}"),
++                Arguments.of("{\"url\":\"\"}"),
++                Arguments.of("{\"url\":42}"),
++                Arguments.of("{\"url\":[\"https://example.com\"]}"),
++                Arguments.of("{\"url\":\"example.com\"}"),
++                Arguments.of("{\"url\":\"/relative/path\"}"),
++                Arguments.of("{\"url\":\"//example.com/x\"}"),
++                Arguments.of("{\"url\":\"ftp://example.com/file\"}"),
++                Arguments.of("{\"url\":\"javascript:alert(1)\"}"),
++                Arguments.of("{\"url\":\"mailto:a@example.com\"}"),
++                Arguments.of("{\"url\":\"data:text/html,hi\"}"),
++                Arguments.of("{\"url\":\"http://\"}"),
++                Arguments.of("{\"url\":\"https:///path-only\"}"),
++                Arguments.of("{\"url\":\"http://exa mple.com/\"}"),
++                Arguments.of("{\"url\":\" https://example.com/\"}"),
++                Arguments.of("{\"url\":\"" + tooLong + "\"}"));
++    }
++
++    @ParameterizedTest
++    @MethodSource("invalidUrlBodies")
++    void rejectsInvalidUrls(String body) throws Exception {
++        mvc.perform(post("/api/links").contentType(MediaType.APPLICATION_JSON).content(body))
++                .andExpect(status().isBadRequest())
++                .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
++                .andExpect(jsonPath("$.status").value(400))
++                .andExpect(jsonPath("$.title").isNotEmpty())
++                .andExpect(jsonPath("$.code").value("invalid_url"));
++    }
++
++    @ParameterizedTest
++    @ValueSource(strings = {"not json", "", "{", "[]", "\"https://example.com\"", "null", "{\"url\":\"x\"} trailing"})
++    void rejectsBodiesThatAreNotAJsonObject(String body) throws Exception {
++        mvc.perform(post("/api/links").contentType(MediaType.APPLICATION_JSON).content(body))
++                .andExpect(status().isBadRequest())
++                .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
++                .andExpect(jsonPath("$.code").value("malformed_request"));
++    }
++
++    @Test
++    void nonJsonContentTypeIsMalformed() throws Exception {
++        mvc.perform(post("/api/links").contentType(MediaType.TEXT_PLAIN).content("url=https://example.com"))
++                .andExpect(status().isBadRequest())
++                .andExpect(jsonPath("$.code").value("malformed_request"));
++    }
++
++    @Test
++    void rejectsOversizedBody() throws Exception {
++        String padding = " ".repeat(JsonBodyReader.MAX_BODY_BYTES);
++        mvc.perform(post("/api/links").contentType(MediaType.APPLICATION_JSON)
++                        .content("{\"url\":\"https://example.com/\"}" + padding))
++                .andExpect(status().isContentTooLarge())
++                .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
++                .andExpect(jsonPath("$.code").value("request_too_large"));
++    }
++
++    @Test
++    void getUnknownCodeIs404Problem() throws Exception {
++        mvc.perform(get("/api/links/Unknown"))
++                .andExpect(status().isNotFound())
++                .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
++                .andExpect(jsonPath("$.status").value(404))
++                .andExpect(jsonPath("$.title").isNotEmpty());
++    }
++
++    @ParameterizedTest
++    @ValueSource(strings = {"short", "toolong12", "bad-cod", "bad_cod"})
++    void getMalformedCodeIs404(String code) throws Exception {
++        mvc.perform(get("/api/links/" + code))
++                .andExpect(status().isNotFound())
++                .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON));
++    }
++
++    private String create(String url) throws Exception {
++        return mvc.perform(post("/api/links").contentType(MediaType.APPLICATION_JSON)
++                        .content(json.writeValueAsString(java.util.Map.of("url", url))))
++                .andExpect(status().isCreated())
++                .andExpect(header().exists("Location"))
++                .andReturn().getResponse().getContentAsString();
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/web/RedirectIntegrationTest.java b/shortener/src/test/java/dev/shortener/app/web/RedirectIntegrationTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..b897ee9a5fbe590c801e3f2e703d01bde876f82e
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/web/RedirectIntegrationTest.java
+@@ -0,0 +1,93 @@
++package dev.shortener.app.web;
++
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.ValueSource;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.http.MediaType;
++import org.springframework.test.json.JsonCompareMode;
++import org.springframework.test.web.servlet.MockMvc;
++
++import tools.jackson.databind.json.JsonMapper;
++
++@IntegrationTest
++class RedirectIntegrationTest {
++
++    @Autowired
++    MockMvc mvc;
++
++    @Autowired
++    JsonMapper json;
++
++    @Test
++    void redirectsWith302LocationAndNoStore() throws Exception {
++        String url = "https://example.com/landing?utm=x&y=%20z";
++        String code = createCode(url);
++        mvc.perform(get("/" + code))
++                .andExpect(status().isFound())
++                .andExpect(header().string("Location", url))
++                .andExpect(header().string("Cache-Control", "no-store"));
++    }
++
++    @Test
++    void codesAreCaseSensitive() throws Exception {
++        String code = createCode("https://example.com/case");
++        String flipped = flipCase(code);
++        if (!flipped.equals(code)) {
++            mvc.perform(get("/" + flipped)).andExpect(status().isNotFound());
++        }
++    }
++
++    @Test
++    void unknownCodeIs404Problem() throws Exception {
++        mvc.perform(get("/Zz9Zz9Z"))
++                .andExpect(status().isNotFound())
++                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
++                .andExpect(jsonPath("$.status").value(404))
++                .andExpect(jsonPath("$.title").isNotEmpty());
++    }
++
++    @ParameterizedTest
++    @ValueSource(strings = {"/api", "/abc", "/abcdefgh", "/abc-def", "/api/", "/favicon.ico", "/"})
++    void reservedAndMalformedPathsAreNotFound(String path) throws Exception {
++        mvc.perform(get(path)).andExpect(status().isNotFound());
++    }
++
++    @ParameterizedTest
++    @ValueSource(strings = {"/api", "/actuator", "/api/links", "/actuator/health"})
++    void reservedSegmentsNeverRedirect(String path) throws Exception {
++        mvc.perform(get(path)).andExpect(result ->
++                org.assertj.core.api.Assertions.assertThat(result.getResponse().getStatus())
++                        .as("status for %s", path).isNotIn(301, 302, 303, 307, 308));
++    }
++
++    @Test
++    void healthIsUpWithStatusOnly() throws Exception {
++        mvc.perform(get("/actuator/health"))
++                .andExpect(status().isOk())
++                .andExpect(content().json("{\"status\":\"UP\"}", JsonCompareMode.STRICT));
++    }
++
++    private String createCode(String url) throws Exception {
++        String body = mvc.perform(post("/api/links").contentType(MediaType.APPLICATION_JSON)
++                        .content(json.writeValueAsString(java.util.Map.of("url", url))))
++                .andExpect(status().isCreated())
++                .andReturn().getResponse().getContentAsString();
++        return json.readTree(body).get("code").stringValue();
++    }
++
++    private static String flipCase(String code) {
++        StringBuilder flipped = new StringBuilder();
++        for (char c : code.toCharArray()) {
++            flipped.append(Character.isUpperCase(c) ? Character.toLowerCase(c) : Character.toUpperCase(c));
++        }
++        return flipped.toString();
++    }
++}
+diff --git a/shortener/src/test/resources/application-test.yml b/shortener/src/test/resources/application-test.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..791d1287f3836954be6ec8a45e89b38ab908e323
+--- /dev/null
++++ b/shortener/src/test/resources/application-test.yml
+@@ -0,0 +1,10 @@
++# Integration tests use SHORTENER_DB_* and fall back to the WORKFLOW_DB_* variables exported by
++# tools/with-postgres.sh. Tests annotated with @IntegrationTest are skipped when neither is set.
++spring:
++  datasource:
++    url: ${SHORTENER_DB_URL:${WORKFLOW_DB_URL:jdbc:postgresql://127.0.0.1:1/unconfigured}}
++    username: ${SHORTENER_DB_USER:${WORKFLOW_DB_USER:postgres}}
++    password: ${SHORTENER_DB_PASSWORD:${WORKFLOW_DB_PASSWORD:}}
++
++shortener:
++  base-url: https://sho.rt/
+diff --git a/docs/shortener/README.md b/docs/shortener/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..db6537d23123b74f1bdc0180a4599ddaaa9c0b8e
+--- /dev/null
++++ b/docs/shortener/README.md
+@@ -0,0 +1,109 @@
++# Shortener
++
++A small URL shortener: `POST` a long URL, get back a 7-character code, and `GET /{code}`
++redirects to the original URL. Java 21, Spring Boot 4.1.3 (Spring MVC), PostgreSQL 16, Flyway
++and plain JDBC (`JdbcClient`).
++
++The HTTP contract (paths, status codes, error codes, body shapes) is specified in
++[API-CONTRACT.md](API-CONTRACT.md). This document covers building, running and the design.
++
++## Build and test
++
++```bash
++# Unit tests only; database-backed tests are reported as skipped.
++mvn -B -f shortener/pom.xml verify
++
++# Everything, against a throwaway local PostgreSQL cluster.
++bash tools/with-postgres.sh mvn -B -f shortener/pom.xml verify
++```
++
++Integration tests read `SHORTENER_DB_URL` / `SHORTENER_DB_USER` / `SHORTENER_DB_PASSWORD`
++and fall back to the `WORKFLOW_DB_*` variables that `tools/with-postgres.sh` exports. When
++neither URL is set they are skipped before Spring starts, so a machine without PostgreSQL
++still gets a clean unit-test run.
++
++## Run
++
++```bash
++mvn -B -f shortener/pom.xml package -DskipTests
++SHORTENER_DB_URL=jdbc:postgresql://localhost:5432/shortener \
++SHORTENER_DB_USER=shortener SHORTENER_DB_PASSWORD=secret \
++SHORTENER_BASE_URL=https://sho.rt \
++java -jar shortener/target/shortener-0.1.0-SNAPSHOT.jar
++```
++
++Flyway creates or upgrades the schema at startup (`shortener/src/main/resources/db/migration`),
++so an empty database is enough.
++
++```bash
++curl -s -X POST localhost:8080/api/links -H 'Content-Type: application/json' \
++     -d '{"url":"https://example.com/some/long/path"}'
++# {"code":"aZ3kQ9x","shortUrl":"https://sho.rt/aZ3kQ9x","url":"https://example.com/some/long/path","createdAt":"..."}
++curl -si localhost:8080/aZ3kQ9x     # 302, Location: https://example.com/some/long/path
++```
++
++### Configuration
++
++| Variable | Meaning | Default |
++|---|---|---|
++| `SHORTENER_DB_URL` | JDBC URL | required (startup fails without it) |
++| `SHORTENER_DB_USER` / `SHORTENER_DB_PASSWORD` | credentials | `postgres` / empty |
++| `SHORTENER_BASE_URL` | public base used to build `shortUrl` (a trailing slash is ignored) | `http://localhost:8080` |
++| `SERVER_PORT` | HTTP port | `8080` |
++
++## Endpoints
++
++| Method, path | Purpose |
++|---|---|
++| `POST /api/links` | create a link; `201` with `Location: /api/links/{code}` |
++| `GET /api/links/{code}` | read a link |
++| `GET /{code}` | `302` redirect with `Cache-Control: no-store` |
++| `GET /actuator/health` | liveness including a database check (`503` when the DB is down) |
++
++Every error is `application/problem+json` (RFC 9457) with `status`, `title`, `detail` and a
++machine-readable `code`: `invalid_url`, `malformed_request`, `request_too_large` (`413`),
++`not_found`, `code_space_exhausted` (`503`), `service_unavailable` (`503`, storage down).
++
++## Code layout
++
++| Package | Responsibility |
++|---|---|
++| `dev.shortener.app.code` | code format and the `SecureRandom` generator; plain Java, no Spring |
++| `dev.shortener.app.link` | domain: validation, creation with collision retry, lookup, JDBC repository |
++| `dev.shortener.app.web` | HTTP: controllers, bounded JSON body reading, problem responses |
++
++## Design decisions and trade-offs
++
++**Random codes, not sequential ids.** Codes are 7 characters drawn uniformly from
++`[0-9A-Za-z]` with `SecureRandom` (62^7, about 3.5 * 10^12 codes). Sequential or hashed-id
++codes would avoid collisions entirely, but they leak volume and creation order and let anyone
++enumerate every link by counting. Random codes are unguessable; the cost is a possible
++collision, which the database's unique constraint detects. The service retries with a fresh
++code up to 5 times (6 attempts in total) and then answers `503 code_space_exhausted`. At a
++million links the chance of even one collision on an insert is about 3 * 10^-7, so the retry
++path is effectively an alarm that the code space is filling, not a normal path.
++
++**No deduplication.** Posting the same URL twice yields two codes. Deduplication would need a
++lookup (and an index) on a 2 KB text column, would make one creator's link observable to
++another, and would conflate links that later need separate analytics or expiry. Storage per
++link is small, so the simpler model wins.
++
++**Plain JDBC instead of JPA.** The data model is one table with two queries, so an ORM adds
++startup cost, proxies and implicit behaviour without removing real work. `JdbcClient` keeps
++every SQL statement visible, and Flyway owns the schema explicitly (including `CHECK`
++constraints that back up the application's validation of code format and URL length).
++
++**Validation is syntactic only.** A destination must be an absolute `http`/`https` URL with a
++host and at most 2048 characters. The service never fetches destinations, which keeps creation
++fast and avoids turning the shortener into a request proxy.
++
++**Bounded input.** Request bodies over 16 KiB are refused with `413` before parsing; the body
++is read by the service itself so any non-JSON body, whatever its declared content type, gets a
++single `400 malformed_request`.
++
++**Cheap rejection of junk paths.** `GET /{code}` and `GET /api/links/{code}` reject anything
++that is not exactly 7 alphanumerics with `404` before touching the database, and the reserved
++first segments `api` and `actuator` never resolve as codes.
++
++**Logging.** Only short codes are logged at `INFO`; destination URLs (whose query strings can
++carry tokens or personal data) are never logged.

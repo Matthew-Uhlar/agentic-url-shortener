@@ -1,0 +1,116 @@
+{
+  "predictedBy": "Claude planning sub-agent, blind to the implementation",
+  "blindnessNote": "Read only the baseline tree, requirement.md and API-CONTRACT.md sections Configuration, Errors, Stage 1, Stage 2. No replay/, other baselines, tasks, design.json, /tmp/shortener-work or git history were read.",
+  "inputsRead": [
+    "scenarios/brownfield-click-analytics/requirement.md",
+    "docs/shortener/API-CONTRACT.md (sections Configuration, Errors, Stage 1, Stage 2 only)",
+    "baseline/shortener/pom.xml",
+    "baseline/shortener/src/main/resources/application.yml",
+    "baseline/shortener/src/test/resources/application-test.yml",
+    "baseline/shortener/src/main/resources/db/migration/V1__links.sql",
+    "baseline/shortener/src/main/java/dev/shortener/app/ShortenerApplication.java",
+    "baseline/shortener/src/main/java/dev/shortener/app/web/RedirectController.java",
+    "baseline/shortener/src/main/java/dev/shortener/app/web/LinkController.java",
+    "baseline/shortener/src/main/java/dev/shortener/app/web/ProblemResponses.java",
+    "baseline/shortener/src/main/java/dev/shortener/app/web/LinkResponse.java",
+    "baseline/shortener/src/main/java/dev/shortener/app/web/ShortUrlBuilder.java",
+    "baseline/shortener/src/main/java/dev/shortener/app/link/*.java (all 8 files)",
+    "baseline/shortener/src/test/java/dev/shortener/app/web/*.java (IntegrationTest, DatabaseAvailableCondition, LinkApiIntegrationTest, RedirectIntegrationTest)",
+    "baseline/docs/shortener/README.md",
+    "file listing of the baseline tree"
+  ],
+  "dataFlowBefore": "GET /{code} -> RedirectController (reserved-segment check) -> LinkService.get (format check, no DB on malformed) -> LinkRepository.findByCode (SELECT on links) -> 302 Location + Cache-Control: no-store. Nothing is written on redirect. GET /api/links/{code} -> LinkController -> LinkService.get -> LinkResponse. Errors -> ProblemResponses (problem+json).",
+  "dataFlowAfter": "GET /{code} -> RedirectController -> LinkService.get (unchanged; 404 path records nothing) -> on success RedirectController hands (link.id, clock instant UTC, Referer header) to an analytics ClickRecorder -> recorder reduces Referer to host only (lower-cased, null if absent/unparseable) and inserts one row into a new clicks table keyed by links.id, off the request thread (bounded executor, drop-on-full) or in a try/catch that swallows, logs and increments a Micrometer counter on failure -> 302 is returned regardless. GET /api/links/{code}/stats -> new analytics StatsController -> LinkService.get(code) for 404/format check -> ClickStatsRepository runs COUNT(*), MAX(clicked_at) and GROUP BY (clicked_at AT TIME ZONE 'UTC')::date over the last 30 UTC days -> StatsResponse {code,totalClicks,lastClickAt,clicksByDay[]} (zero days omitted, ascending). GET /api/links/{code} unchanged and records nothing.",
+  "impactedModules": [
+    {"module": "dev.shortener.app.web.RedirectController", "change": "Gains a dependency on the analytics recorder and reads the Referer header (@RequestHeader optional or HttpServletRequest); calls record after a successful lookup, before building the 302. Only existing production file whose behaviour changes.", "risk": "high - the hot path; any exception or latency leaking from recording breaks the core contract"},
+    {"module": "dev.shortener.app.analytics (new)", "change": "Click recording: ClickRecorder (fail-safe, async/bounded), ReferrerHost extractor, ClickRepository (JdbcClient INSERT), failure counter (Micrometer, already on classpath via actuator).", "risk": "medium - executor sizing, back-pressure, shutdown draining, PII leakage via referrer"},
+    {"module": "dev.shortener.app.analytics.stats / analytics.web (new)", "change": "StatsService + stats queries + StatsController mapped to GET /api/links/{code}/stats + StatsResponse/DailyClicks records.", "risk": "medium - UTC day bucketing, 30-day window boundary, null lastClickAt serialization, route overlap with LinkController's /api/links/{code}"},
+    {"module": "db/migration", "change": "New V2 migration creating clicks table with FK to links(id) and index on (link_id, clicked_at).", "risk": "low-medium - must apply cleanly to a live database with existing links; additive only"},
+    {"module": "dev.shortener.app.link", "change": "None expected; stats reuses LinkService.get for existence/format checks and Link.id for the FK.", "risk": "low"},
+    {"module": "dev.shortener.app.web.ProblemResponses", "change": "None expected: global @RestControllerAdvice already maps LinkNotFoundException to 404 problem+json for the new controller too.", "risk": "low"},
+    {"module": "docs/shortener/README.md", "change": "Add stats endpoint to Endpoints table, analytics package to Code layout, and a design note on privacy (referrer host only, no IP/UA) and non-blocking recording.", "risk": "low"}
+  ],
+  "impactedApis": [
+    {"api": "GET /{code}", "change": "Externally identical (302, Location, Cache-Control: no-store, same 404s); side effect: one clicks row per successful redirect. Must not fail or noticeably slow down if recording fails."},
+    {"api": "GET /api/links/{code}/stats", "change": "New: 200 {code,totalClicks,lastClickAt,clicksByDay:[{date,clicks}]}, last 30 UTC days, zero days omitted, ascending; lastClickAt null when no clicks; 404 problem+json for unknown or malformed code."}
+  ],
+  "unchangedApis": [
+    "POST /api/links",
+    "GET /api/links/{code} (body unchanged, records no click)",
+    "GET /actuator/health",
+    "Error shape (problem+json, existing codes)",
+    "Configuration environment variables (no new required variables)"
+  ],
+  "predictedFilesModified": [
+    "shortener/src/main/java/dev/shortener/app/web/RedirectController.java",
+    "docs/shortener/README.md"
+  ],
+  "predictedFilesModifiedLowConfidence": [
+    "shortener/src/test/java/dev/shortener/app/web/RedirectIntegrationTest.java (only if click-on-redirect assertions are placed there instead of in analytics tests)",
+    "shortener/src/main/resources/application.yml (only if executor/queue sizing is exposed as properties)"
+  ],
+  "predictedNewPackages": [
+    "shortener/src/main/java/dev/shortener/app/analytics/",
+    "shortener/src/main/java/dev/shortener/app/analytics/web/",
+    "shortener/src/test/java/dev/shortener/app/analytics/"
+  ],
+  "predictedNewFiles": [
+    "shortener/src/main/resources/db/migration/V2__clicks.sql",
+    "shortener/src/main/java/dev/shortener/app/analytics/ClickRecorder.java",
+    "shortener/src/main/java/dev/shortener/app/analytics/ClickRepository.java",
+    "shortener/src/main/java/dev/shortener/app/analytics/ReferrerHost.java",
+    "shortener/src/main/java/dev/shortener/app/analytics/ClickStats.java",
+    "shortener/src/main/java/dev/shortener/app/analytics/StatsService.java",
+    "shortener/src/main/java/dev/shortener/app/analytics/web/StatsController.java",
+    "shortener/src/main/java/dev/shortener/app/analytics/web/StatsResponse.java",
+    "shortener/src/test/java/dev/shortener/app/analytics/ReferrerHostTest.java",
+    "shortener/src/test/java/dev/shortener/app/analytics/ClickRecorderTest.java",
+    "shortener/src/test/java/dev/shortener/app/analytics/StatsIntegrationTest.java"
+  ],
+  "predictedUntouched": [
+    "shortener/pom.xml",
+    "shortener/src/main/resources/db/migration/V1__links.sql",
+    "shortener/src/main/java/dev/shortener/app/code/**",
+    "shortener/src/main/java/dev/shortener/app/link/**",
+    "shortener/src/main/java/dev/shortener/app/web/LinkController.java",
+    "shortener/src/main/java/dev/shortener/app/web/LinkResponse.java",
+    "shortener/src/main/java/dev/shortener/app/web/ProblemResponses.java",
+    "shortener/src/main/java/dev/shortener/app/web/JsonBodyReader.java",
+    "shortener/src/main/java/dev/shortener/app/web/ShortUrlBuilder.java",
+    "shortener/src/main/java/dev/shortener/app/web/*Exception.java",
+    "shortener/src/main/java/dev/shortener/app/ShortenerApplication.java",
+    "shortener/src/test/java/dev/shortener/app/code/**",
+    "shortener/src/test/java/dev/shortener/app/link/**",
+    "shortener/src/test/java/dev/shortener/app/web/LinkApiIntegrationTest.java",
+    "shortener/src/test/java/dev/shortener/app/web/IntegrationTest.java",
+    "shortener/src/test/java/dev/shortener/app/web/DatabaseAvailableCondition.java",
+    "shortener/src/test/resources/application-test.yml",
+    "docs/shortener/API-CONTRACT.md"
+  ],
+  "dataChanges": [
+    "New Flyway migration V2__clicks.sql (additive, V1 untouched): CREATE TABLE clicks (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, link_id BIGINT NOT NULL REFERENCES links(id) ON DELETE CASCADE, clicked_at TIMESTAMPTZ NOT NULL, referrer_host VARCHAR(253) NULL)",
+    "Index on clicks (link_id, clicked_at) to serve total/last/per-day queries",
+    "Possibly a CHECK constraint on referrer_host (length / no '/') to back up the host-only rule",
+    "No columns for IP, user agent, full referrer, cookies or any request identifier",
+    "No changes to the links table; no rollup/aggregate table expected at this scale (raw rows aggregated at query time)"
+  ],
+  "testImpact": [
+    "Existing tests: none should need changes; RedirectIntegrationTest and LinkApiIntegrationTest must keep passing unmodified as the regression proof that existing clients are unaffected",
+    "New unit test: referrer host extraction (absent, empty, garbage, path/query/userinfo/port stripped, IPv6, uppercase host)",
+    "New unit test: recorder failure isolation (repository throws -> no exception propagates, failure counter increments, error logged without referrer path/URL)",
+    "New unit/slice test: stats day bucketing with fixed Clock (UTC midnight boundaries, 30-day window inclusive edge, zero days omitted, ascending order)",
+    "New integration test (@IntegrationTest, reused from web package): redirect records a click; GET /api/links/{code} and 404 redirects record none; stats JSON shape incl. lastClickAt null with zero clicks; 404 problem+json for unknown and malformed codes; only host stored for a Referer with path and query",
+    "New integration test: redirect still returns 302 when recording fails (e.g. mocked/broken recorder bean or repository)",
+    "Integration tests must cope with asynchronous recording (await/poll or synchronous executor in the test profile)"
+  ],
+  "risks": [
+    {"risk": "Recording failure or DB slowness breaks or delays redirects", "mitigation": "Record after lookup inside catch-all; run on a small bounded executor that drops (and counts) when the queue is full; never block the request thread on the insert"},
+    {"risk": "Click recording consumes the 10-connection Hikari pool and starves redirect lookups", "mitigation": "Bound executor concurrency well below pool size (e.g. 1-2 threads)"},
+    {"risk": "Personal data stored via Referer path/query, IP or User-Agent", "mitigation": "Persist only the parsed host; never log the raw Referer; test with a Referer containing path, query and userinfo"},
+    {"risk": "Route conflict: /api/links/{code}/stats vs /api/links/{code} or the reserved-segment redirect", "mitigation": "Distinct path depth so Spring resolves it; integration test both endpoints"},
+    {"risk": "Off-by-one or timezone errors in the 30-day window and daily buckets", "mitigation": "Use injected Clock and AT TIME ZONE 'UTC' grouping; test boundary days with a fixed clock"},
+    {"risk": "Clicks lost on shutdown or under load with async recording", "mitigation": "Accept as documented trade-off (analytics are best-effort), count drops, drain executor on graceful shutdown"},
+    {"risk": "Flaky integration tests because recording is asynchronous", "mitigation": "Await with timeout or wire a synchronous executor in tests"},
+    {"risk": "Migration on a live database", "mitigation": "Additive new table only; no rewrite of links"}
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "provenance": "hand-written (Claude scenarios thread); stands in for the requirements/design/planning agent's output. No provider call.",
+  "codebaseReasoning": {
+    "readFromBaseline": [
+      "shortener/src/main/java/dev/shortener/app/web/RedirectController.java",
+      "shortener/src/main/java/dev/shortener/app/link/LinkService.java",
+      "shortener/src/main/java/dev/shortener/app/link/LinkRepository.java",
+      "shortener/src/main/resources/db/migration/V1__links.sql"
+    ],
+    "dataFlowBefore": "GET /{code} -> RedirectController -> LinkService.find -> LinkRepository (links) -> 302",
+    "dataFlowAfter": "GET /{code} -> RedirectController -> LinkService.find -> 302; RedirectController -> analytics recording (bounded queue, referrer host only) -> single writer -> click events table; GET /api/links/{code}/stats -> analytics stats endpoint and service -> one aggregate query over click events",
+    "impactedModules": [
+      {
+        "module": "web",
+        "change": "modify RedirectController to call the recorder after resolving a link",
+        "risk": "redirect latency and failure coupling"
+      },
+      {
+        "module": "analytics.store (new)",
+        "change": "click events table, batch insert and aggregate queries"
+      },
+      {
+        "module": "analytics.recording (new)",
+        "change": "click recorder (bounded queue, drops and counts on overflow, swallows and counts failures) and referrer host extraction"
+      },
+      {
+        "module": "analytics.stats (new)",
+        "change": "stats endpoint and service"
+      },
+      {
+        "module": "db migration",
+        "change": "V2 adds the click events table with FK to links and index (link code, occurred at)"
+      }
+    ],
+    "impactedApis": [
+      {
+        "api": "GET /{code}",
+        "change": "side effect only; response unchanged"
+      },
+      {
+        "api": "GET /api/links/{code}/stats",
+        "change": "new"
+      }
+    ],
+    "unchangedApis": [
+      "POST /api/links",
+      "GET /api/links/{code}",
+      "GET /actuator/health"
+    ],
+    "impactPrediction": {
+      "file": "replay/impact-prediction.json",
+      "sha256": "bdb51323a5f8c4c887a5963e834ea2ac8c86296d9d4e97ebca1216b6d4f3153a",
+      "howProduced": "A separate Claude sub-agent that read only the stage-1 baseline, requirement.md and the stage 1-2 API contract wrote it. It was committed and pushed (6712831, 2026-12-10T23:18:56Z) before the shipped implementation existed: the brownfield tasks were then redone by a fresh worker sub-agent that saw only the same inputs, its first commit authored 2026-12-11T00:48:11Z. impact-check.py checks this ordering (genuinePreEdit) and reports every difference between the prediction and the diff.",
+      "comparedBy": "scenarios/impact-check.py"
+    }
+  },
+  "risks": [
+    {
+      "risk": "Analytics failure breaks redirects",
+      "mitigation": "recorder catches and counts; integration test drops the table and still expects 302"
+    },
+    {
+      "risk": "Personal data in referrers",
+      "mitigation": "store host only; test sends a path+query referrer and asserts it never appears"
+    },
+    {
+      "risk": "Hot table growth",
+      "mitigation": "index (link_code, occurred_at); retention/partitioning listed as follow-up"
+    }
+  ]
+}

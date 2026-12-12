@@ -1,0 +1,454 @@
+{
+  "checks": [
+    {
+      "id": "u.seeded_clicks_retained",
+      "stage": 2,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "u.seeded_links_kept",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "u.legacy_destination_not_revalidated",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.collision_retries",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.health_up",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.create_201",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.get_metadata",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.redirect_302",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.http_scheme_accepted",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.same_url_distinct_codes",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.code_format_many",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.unknown_code_404",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.malformed_code_404",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.malformed_code_no_query",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.reserved_paths_never_redirect",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_url[missing]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_url[null]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_url[empty]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_url[relative]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_url[no_scheme]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_url[not_a_url]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_scheme[javascript]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_scheme[ftp]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_scheme[data]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_scheme[file]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.invalid_scheme[mailto]",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.url_length_2048_accepted",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.url_length_2049_rejected",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.malformed_json",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s2.stats_initial",
+      "stage": 2,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s2.clicks_counted",
+      "stage": 2,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s2.metadata_and_404_record_no_click",
+      "stage": 2,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s2.stats_unknown_404",
+      "stage": 2,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s2.referrer_host_only",
+      "stage": 2,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s2.storage_referrer_host_only",
+      "stage": 2,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s2.stats_window_30_days",
+      "stage": 2,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s2.recording_failure_keeps_redirect",
+      "stage": 2,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s2.recording_latency_under_lock",
+      "stage": 2,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s2.bad_referrer_still_redirects",
+      "stage": 2,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.credentials_in_url[user_pass]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.credentials_in_url[user_only]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.private_destination[127.0.0.1]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.private_destination[10.0.0.1]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.private_destination[192.168.1.1]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.private_destination[172.16.0.1]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.private_destination[169.254.169.254]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.private_destination[100.64.0.1]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.private_destination[0.0.0.0]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.private_destination[[::1]]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.private_destination[[fe80::1]]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.private_destination[[fd00::1]]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.private_destination[[::ffff:127.0.0.1]]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.private_destination[localhost]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.private_destination[foo.localhost]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.private_destination[LOCALHOST.]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.private_destination[2130706433]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.private_destination[0x7f000001]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.public_accepted[https://example.com/]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.public_accepted[http://8.8.8.8/]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.public_accepted[https://172.32.0.1/]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.public_accepted[https://100.128.0.1/]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.public_accepted[https://localhost.example.com/]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.public_accepted[https://sho.rt.example.com/]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.public_accepted[https://notsho.rt/]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.public_accepted[http://[2001:4860:4860::8888]/]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.redirect_loop[http://sho.rt/abc]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.redirect_loop[http://a.sho.rt/]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.redirect_loop[https://SHO.RT/x]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.redirect_loop[http://sho.rt:8080/y]",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.expiry_not_required",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.declined_expiry_absent",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s3.earlier_link_still_redirects",
+      "stage": 3,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "r.clicks_survive_restart",
+      "stage": 2,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "r.links_survive_restart",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    },
+    {
+      "id": "s1.health_503_when_db_down",
+      "stage": 1,
+      "result": "pass",
+      "reason": ""
+    }
+  ]
+}
