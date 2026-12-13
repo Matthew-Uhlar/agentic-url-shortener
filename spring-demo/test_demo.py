@@ -63,7 +63,7 @@ class StartupTests(unittest.TestCase):
             subprocess.run([sys.executable, "-B", "scenarios/analytics-v2/build.py",
                             "policy-and-expiry", "app"], cwd=root, check=True, stdout=subprocess.DEVNULL)
             module = root / "app/shortener"
-            self.assertTrue((module / "pom.xml").is_file())
+            self.assertIn("<tomcat.version>11.0.30</tomcat.version>", (module / "pom.xml").read_text())
             self.assertEqual(len(list((module / "src/main/resources/db/migration").glob("V*.sql"))), 3)
 
 

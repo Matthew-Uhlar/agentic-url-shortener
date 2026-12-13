@@ -9,7 +9,8 @@
     "maven": "3.9.12",
     "database": "PostgreSQL 18.7",
     "python": "3.14.4",
-    "git": "2.53.0"
+    "git": "2.53.0",
+    "tomcat": "11.0.30"
   },
   "filesSha256": {
     "run.py": "af796d2858609d2ee18a0e4c007663bd7200cd336604de43d118dda6d270fff9",
@@ -25,12 +26,12 @@
       "warmupGets": 1,
       "verifiedRedirects": 200,
       "workers": 4,
-      "seconds": 0.1175,
-      "redirectsPerSecond": 1701.6,
+      "seconds": 0.1102,
+      "redirectsPerSecond": 1815.2,
       "latencyMs": {
-        "p50": 1.896,
-        "p95": 4.421,
-        "p99": 5.684
+        "p50": 2.001,
+        "p95": 3.532,
+        "p99": 5.393
       },
       "recordedClicks": 201,
       "migrations": [
@@ -48,12 +49,12 @@
       "warmupGets": 1,
       "verifiedRedirects": 200,
       "workers": 4,
-      "seconds": 0.1213,
-      "redirectsPerSecond": 1648.2,
+      "seconds": 0.11,
+      "redirectsPerSecond": 1818.9,
       "latencyMs": {
-        "p50": 2.161,
-        "p95": 4.223,
-        "p99": 6.044
+        "p50": 1.943,
+        "p95": 3.791,
+        "p99": 5.105
       },
       "recordedClicks": 201,
       "migrations": [
@@ -71,12 +72,12 @@
       "warmupGets": 1,
       "verifiedRedirects": 200,
       "workers": 4,
-      "seconds": 0.107,
-      "redirectsPerSecond": 1869.1,
+      "seconds": 0.1102,
+      "redirectsPerSecond": 1814.3,
       "latencyMs": {
-        "p50": 1.798,
-        "p95": 3.552,
-        "p99": 4.944
+        "p50": 1.814,
+        "p95": 4.193,
+        "p99": 5.574
       },
       "recordedClicks": 201,
       "migrations": [
@@ -86,5 +87,6 @@
       ],
       "restart": "passed"
     }
-  ]
+  ],
+  "builderSha256": "65ebfac3931e132fcf8f4ffa5fb8266a8ba5100df1e0a379127fdd048f0e9a75"
 }

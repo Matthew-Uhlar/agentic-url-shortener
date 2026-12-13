@@ -6,7 +6,7 @@ From the repository root on Linux or WSL, run this as a non-root user.
 python3 -B spring-demo/run.py
 ```
 
-This starts the **Java 21 Spring Boot API** on loopback with a fresh PostgreSQL database. It runs the [policy and expiry scenario](../scenarios/analytics-v2/README.md) with corrected click analytics. The [builder](../scenarios/analytics-v2/build.py) checks the recorded patch and file hashes, then applies the analytics correction. The Workshop, workflow engine and separately demonstrated source patches are independent of this API.
+This starts the **Java 21 Spring Boot API** on loopback with a fresh PostgreSQL database. It runs the [policy and expiry scenario](../scenarios/analytics-v2/README.md) with corrected click analytics. The [builder](../scenarios/analytics-v2/build.py) checks the recorded patch and file hashes, then applies the analytics correction and sets embedded Tomcat to `11.0.30`. The Workshop, workflow engine and separately demonstrated source patches are independent of this API.
 
 Use Python 3.10+, Git, JDK 21, Maven 3.9 and PostgreSQL 16 or 18 server and client tools. The first Maven build needs public dependency access. Use `--offline` with a populated Spring cache. If discovery fails, set `PG_BINDIR` to the directory containing `initdb`, `postgres` and `psql`. Use `--port 0` to choose a free local port.
 
@@ -35,9 +35,9 @@ The check requires health, three successful migrations, rejection of malformed U
 
 | Run | Verified redirects | Redirects/s | p95 latency | Clicks after restart |
 | --- | ---: | ---: | ---: | ---: |
-| 1 | 200 | 1,701.6 | 4.421 ms | 201 |
-| 2 | 200 | 1,648.2 | 4.223 ms | 201 |
-| 3 | 200 | 1,869.1 | 3.552 ms | 201 |
+| 1 | 200 | 1,815.2 | 3.532 ms | 201 |
+| 2 | 200 | 1,818.9 | 3.791 ms | 201 |
+| 3 | 200 | 1,814.3 | 4.193 ms | 201 |
 
 These brief loopback samples measure one frequently accessed link. They do not establish sustained throughput, production availability or crash durability. The asynchronous writer may lose queued events during a crash or overload.
 

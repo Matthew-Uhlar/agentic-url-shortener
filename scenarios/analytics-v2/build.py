@@ -55,6 +55,14 @@ def main():
         apply(tree, (HERE / "analytics.patch").read_bytes())
         if args.variant == "policy-and-expiry":
             apply(tree, (HERE / "expiry-test.patch").read_bytes())
+        # Apply the runtime dependency update only after every recorded source hash matched.
+        pom = tree / "shortener/pom.xml"
+        contents = pom.read_text(encoding="utf-8")
+        marker = "<java.version>21</java.version>"
+        if contents.count(marker) != 1 or "<tomcat.version>" in contents:
+            raise SystemExit("Unexpected Spring properties. Review the embedded server version.")
+        pom.write_text(contents.replace(marker, marker + "<tomcat.version>11.0.30</tomcat.version>"),
+                       encoding="utf-8")
         # Repository links would be broken in the standalone application.
         contract = Path("docs/shortener/API-CONTRACT.md")
         text = (ROOT / contract).read_text(encoding="utf-8")

@@ -7,6 +7,8 @@ redirect headers and leaves the count unchanged. A referrer with an IPv4 or IPv6
 host still counts as a visit, with a null host. Hostnames can still identify people
 or organizations. Existing records stay intact.
 
+The builder checks the saved source before updating embedded Tomcat to `11.0.30` in the runnable copy. The original receipts and patches stay unchanged. All three test variants and the Spring demo use this update.
+
 ## Verify all three variants
 
 Use a dedicated non-root test account. Run the following from the repository root.
