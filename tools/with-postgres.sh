@@ -14,10 +14,14 @@ if [[ -n "${WORKFLOW_DB_URL:-}" ]]; then
   exec "$@"
 fi
 
-bindir=""
-for candidate in "${PG_BINDIR:-}" /usr/lib/postgresql/*/bin; do
-  if [[ -n "$candidate" && -x "$candidate/initdb" ]]; then bindir="$candidate"; fi
-done
+bindir=${PG_BINDIR:-}
+if [[ -n "$bindir" ]]; then
+  [[ -x "$bindir/initdb" ]] || { echo "Invalid PG_BINDIR. Expected initdb in the selected directory." >&2; exit 3; }
+else
+  for candidate in /usr/lib/postgresql/*/bin; do
+    if [[ -x "$candidate/initdb" ]]; then bindir="$candidate"; fi
+  done
+fi
 if [[ -z "$bindir" ]]; then
   command -v initdb >/dev/null 2>&1 && bindir=$(dirname "$(command -v initdb)")
 fi
@@ -57,7 +61,15 @@ trap cleanup EXIT
 
 # The schema owner (workflow) runs migrations; the engine and tests connect as a restricted role that
 # owns nothing and holds only select/insert/update (V6__runtime_role.sql). Local demo: trust auth on loopback.
-"$bindir/psql" -q -h 127.0.0.1 -p "$port" -U workflow -d workflow -c "create role workflow_runtime login nosuperuser nocreatedb nocreaterole"
+# PostgreSQL 14 grants schema creation to every role by default. Match the newer default
+# only in our disposable workflow database. V6 still checks effective privileges.
+psql=("$bindir/psql" -X -v ON_ERROR_STOP=1 -Atq -h 127.0.0.1 -p "$port" -U workflow -d workflow)
+"${psql[@]}" -c "REVOKE CREATE ON SCHEMA public FROM PUBLIC" \
+  -c "CREATE ROLE workflow_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE"
+[[ $("${psql[@]}" -c "SELECT has_schema_privilege('workflow_runtime','public','CREATE')") == f ]] || {
+  echo "Unexpected schema creation privilege on the temporary workflow role." >&2
+  exit 3
+}
 export WORKFLOW_DB_URL="jdbc:postgresql://127.0.0.1:$port/workflow"
 export WORKFLOW_DB_MIGRATION_USER=workflow
 export WORKFLOW_DB_MIGRATION_PASSWORD=""

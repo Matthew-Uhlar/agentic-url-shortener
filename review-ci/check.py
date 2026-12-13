@@ -27,7 +27,19 @@ def run(*args, timeout=300):
     task = subprocess.run(args, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           stdin=subprocess.DEVNULL, timeout=timeout)
     # A failing test may include a local path, a request or a synthetic token.
-    require(task.returncode == 0, f"{args[0]} failed. Repeat the documented step locally for details.")
+    if task.returncode:
+        hints = (
+            (b"already holds incompatible schema", "Check temporary database schema permissions."),
+            (b"offline mode", "Check the Maven cache for missing dependencies."),
+            (b"unable to create native thread", "Check the worker's process budget."),
+            (b"isolation launcher blocked", "Check worker isolation prerequisites."),
+            (b"V6__runtime_role.sql", "Check database role creation before migration V6."),
+            (b"futex_waitv", "Check libseccomp support."),
+        )
+        hint = next((msg for marker, msg in hints if marker in task.stdout),
+                    "Repeat the documented step locally for details.")
+        label = args[1] if args[0] == "bash" else Path(args[0]).name
+        raise RuntimeError(f"{label} exited with status {task.returncode}. {hint}")
     return task.stdout.decode("utf-8", errors="replace")
 
 
@@ -70,6 +82,7 @@ def suite(report, offline):
     report["jvm"] = java_counts(FOCUSED)
     print("Checking isolation, then the PostgreSQL graph", flush=True)
     report["isolation"] = python_tests("runner/isolation/test-isolation.py")
+    print("Running the two workflow tests on temporary PostgreSQL", flush=True)
     text = run("bash", "tools/review-graph.sh")
     require(all("PASS " + n in text for n in GRAPH), "Expected both public graph exercises")
     report["graph"] = java_counts(GRAPH)
