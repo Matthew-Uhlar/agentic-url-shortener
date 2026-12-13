@@ -1,78 +1,72 @@
 # Agentic URL Shortener
 
-**[Download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v1/Agentic-URL-Shortener-Reviewer.zip)** · [Read the four-page PDF guide](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v1/Agentic-URL-Shortener-Guide.pdf) · [Release notes and SHA-256](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/tag/reviewer-v1)
+**[Download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v2/Agentic-URL-Shortener-Reviewer.zip)** · [Four-page guide](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v2/Agentic-URL-Shortener-Guide.pdf) · [Release and checksums](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/tag/reviewer-v2)
 
-**Five-minute review**
+The Workshop lets people create short links and describe changes in plain English. When a change needs code, an operator connects the model to an isolated engineering workflow. The owner reviews the tested revision before it can be promoted.
 
-Extract the ZIP and open `START HERE.pdf`. Then open `Evidence/Review.html` and choose **Live workflow**. The walkthrough works offline without a login, installation or model call.
+## Five-minute review
 
-The Workshop lets you create short links and change rules in plain English. For source changes, a Java service tracks dependencies, tests and decisions in PostgreSQL. An isolated worker builds the candidate and promotes approved revisions to disposable Git.
+1. Extract **Agentic-URL-Shortener-Reviewer.zip** and open `START HERE.pdf`. The guide is included. GitHub’s automatic source archives contain only the repository snapshot.
+2. Open `Evidence/Review.html` and select **Live workflow**. Expand the questions, code, tests and signed decisions. This recorded walkthrough works offline without a login or installation.
+3. Compare **Three scenarios**, **Replanning** and **Recovery**. To try a change yourself, follow [Run locally](#pick-a-starting-point).
 
-[Inspect the change](#inspect-a-fresh-ai-generated-change) · [Compare scenarios](#three-development-scenarios) · [Run locally](#pick-a-starting-point)
+[Architecture and evidence](docs/REVIEW.md) · [API contract](docs/shortener/API-CONTRACT.md) · [Three scenarios](#three-development-scenarios)
 
-**Development history is available on request.** I can provide access to the original private repository for reviewers who want to inspect the development history, pull requests and technical reviews.
+**Development history is available on request.** I can provide access to the original private repository for reviewers who want to see the pull requests and technical reviews.
 
 ## Inspect a fresh AI-generated change
 
 > Let me check whether a destination URL is acceptable before creating a short link.
 
-The website connected the requester to an operator running Codex. The model asked four questions. The operator supplied the answers on the requester’s behalf. Six criteria were confirmed before generation. The patch adds `POST /api/links/validate` to the sample Java service. A valid destination returns `204` without creating a link.
+Codex asked four questions. The operator answered on my behalf and confirmed six acceptance criteria. One generation call supplied a controller change, tests and documentation. The proposed `POST /api/links/validate` returns HTTP 204 for an acceptable destination without creating a link or contacting the host.
 
-The worker passed 30 compatibility checks and 166 module tests. A separate rerun of the same candidate passed 173 module tests, including seven independent acceptance tests. The owner signed the reviewed revision in the browser and directed the operator to promote it. All 14 tasks finished, including the smoke test. **The shared website’s API stayed unchanged.**
+The workflow completed 14 tasks. The worker reported 30 passing compatibility checks and 166 passing module tests. A separate run on the same patch passed 173 module tests, including seven new tests written before generation.
+
+I signed the tested revision in the Workshop and separately authorized promotion to disposable Git. The smoke test passed. The shared website kept its existing API.
 
 ### Verify the signed result
 
-The ZIP contains the signed run, patch and two unsigned test summaries under `Engineering/docs/evidence/live/`. From the extracted ZIP root, use Python 3 to check the files and JDK 21 to verify both signatures.
+From the extracted **reviewer ZIP**, use Python 3.9 or later for file and record checks and JDK 21 for both signed decisions.
 
-```bash
+```sh
 python3 Engineering/tools/check_submission.py
 java Engineering/tools/VerifyLiveReview.java
 ```
 
-<details>
-<summary>Verify the two earlier label runs from source</summary>
-
-From the repository root, use Python 3.13 with the `cryptography` package installed. No model, database or signing key is required.
-
-```bash
-(for record in source-proof desk-proof; do
-  python3 -B tools/engineering-workspace/source_review.py verify \
-    --record "docs/evidence/publication/$record.json" \
-    --patch docs/evidence/publication/source-proof.patch || exit 1
-done)
-```
-
-</details>
+The signatures bind the decisions to the same plan, patch, candidate and evidence digest. Both test summaries are unsigned. These commands check the saved evidence without rerunning the build. See [what the evidence proves](docs/REVIEW.md#what-the-evidence-proves).
 
 ## Compare the two completed runs
 
-Two earlier runs addressed **“Let creators attach a short label to a link.”** Both used the [same patch](docs/evidence/publication/source-proof.patch), completed 15 tasks and passed 35 checks. Each had a separate isolated promotion and smoke test.
+Two earlier runs added an optional label to a link. They used the [same patch](docs/evidence/publication/source-proof.patch). Each recorded 15 completed tasks, 35 passing checks and a successful smoke test.
 
-| Label run | How the code was produced | Who approved it |
-| --- | --- | --- |
-| [Original generation](docs/evidence/publication/source-proof.json) | Codex asked four questions. The operator answered under delegation and generated a new proposal. | A second AI agent reviewed the patch. The owner approved in chat and delegated the signature. One operator held both demo keys. |
-| [Browser rehearsal](docs/evidence/publication/desk-proof.json) | The worker retested the [saved proposal](scenarios/labeled-links/example/response.json) without calling a model. | A test process and an automated browser supplied synthetic decisions. |
+| Earlier label run | Code and decisions |
+| --- | --- |
+| [Original generation](docs/evidence/publication/source-proof.json) | Codex generated a new proposal. A second AI agent reviewed it. The owner approved in chat and delegated signing. One operator held both demo keys. |
+| [Browser rehearsal](docs/evidence/publication/desk-proof.json) | The worker tested the saved proposal again. Both decisions were simulated. |
 
-The signatures bind each decision to the tested revision. They establish possession of the demo keys. Production use would also need independently verified identities.
+[Verify both label records from source](docs/REVIEW.md#verify-the-earlier-label-runs).
 
 ## Follow a source change
 
-Start the [local Workshop](#local-workshop) and open **Engineering Access**.
+In the [local Workshop](#local-workshop), choose **Engineering Access**. **See source verification** shows saved results. **Try password protection** asks questions and loads a recorded plan. **Explore two revisions** explains why an earlier approval expires.
 
-- **See source verification** shows the original label result and [two earlier examples](docs/evidence/publication/source-workflow.json). The password example used saved code. The host restriction used a simulated model response. Both used simulated reviews.
-- **Try password protection** asks four questions before loading a plan with six dependent tasks. **Explore two revisions** shows why a scope change invalidates a prior approval.
-- For a fresh request, see the [local model and terminal walkthrough](docs/SOURCE-WORKFLOW.md) or the [connected browser workflow](docs/SOURCE-DESK.md). The connection is off by default. An attended run requires an operator and a separately provisioned trusted worker. Fresh Codex calls require operator consent and use the signed-in account’s allowance.
+For new code, see the [operator workflow](docs/SOURCE-WORKFLOW.md) and [browser guide](docs/SOURCE-DESK.md). A fresh end-to-end run needs a configured operator, an isolated worker and new approvals. The public source omits the trusted launcher installation. The two local exercises below run without that deployment.
 
 ## Pick a starting point
 
-| Goal | Start here | Expected result |
+| Goal | Follow | Expected observation |
 | --- | --- | --- |
-| Try the shortener | [Local Workshop](#local-workshop) | Two visits redirect. The third returns 410. |
-| Follow a generated change | [Run the graph](#run-the-graph) | Two Java validators, a rejected stale decision and a single isolated promotion. |
-| Inspect the API | [Spring contract](docs/shortener/API-CONTRACT.md) | Creation, redirect, analytics and expiry. |
-| Verify analytics | [Spring analytics v2](scenarios/analytics-v2/README.md) | A HEAD request preserves the count. A successful GET adds one. |
+| Try a rule without a model | [Local Workshop](#local-workshop) | Two visits redirect. The third receives HTTP 410. |
+| Exercise the scheduler and verifier | [Run the graph](#run-the-graph) | A bounded retry, a fallback, a rejected stale decision and an isolated promotion. |
+| Check the analytics correction | [Analytics v2](scenarios/analytics-v2/README.md) | HEAD preserves the count. A successful GET adds one. |
 
-Use a new, dedicated, unprivileged Linux x86-64 account with Bash, Git, OpenJDK 21 at `/usr/lib/jvm/java-21-openjdk-amd64`, Python 3.13 with venv, bubblewrap, libseccomp, util-linux and working user and network namespaces. The checks need a small process count. Ubuntu 26.04 also needs the root-owned GNU env executable at `/usr/bin/gnuenv`. The database exercises use Maven and PostgreSQL server and client tools. Keep unrelated credentials and installations out of the test account.
+Use a dedicated unprivileged Linux x86-64 account, Bash, Git 2.45.1 or later, OpenJDK 21 at `/usr/lib/jvm/java-21-openjdk-amd64`, Python 3.13 with venv, bubblewrap, libseccomp and util-linux. User and network namespaces must work. The isolated verifier has a 64-process limit that counts threads across the account. Use an idle test account. On Ubuntu 26.04, the launcher also expects root-owned GNU env at `/usr/bin/gnuenv`.
+
+Run this preflight from the repository root before testing generated code. Stop if isolation checks fail.
+
+```bash
+python3 -B runner/isolation/test-isolation.py
+```
 
 ## Local Workshop
 
@@ -86,22 +80,22 @@ python tools/engineering-workspace/server.py init --single-account --home "$HOME
 python tools/engineering-workspace/server.py serve --home "$HOME/.url-demo-data"
 ```
 
-Choose a local username and password. Open the local address printed by the server. Sign in, choose **Engineering Access** and submit **Limit each short link to 2 clicks.** Inspect the plan, choose **Approve & run** and confirm the shared effect. Shorten a synthetic HTTPS destination and visit the new link three times. Two visits redirect. The third returns 410. The **Check redirect** action and `HEAD` requests consume no visits. Stop the server with Ctrl+C.
+Choose a 3–32 character username starting with a letter and a 12–128 character password. Open the local address printed by the server. Sign in, choose **Engineering Access** and submit **Limit each short link to 2 clicks.** Inspect the plan, choose **Approve & run** and confirm the shared effect. Shorten a synthetic HTTPS destination and visit the new link three times. Two visits redirect. The third returns 410. The **Check redirect** action and `HEAD` requests consume no visits. Stop the server with Ctrl+C.
 
 A passing replacement changes new links. **Restore launch state** is broader. It clears existing click limits, resumes paused links and disables pause controls. Existing deadlines and accumulated counts stay in place. New links return to 60 minutes and 1,024 slots. A restart clears in-memory links and counters. Use synthetic addresses only.
 
 ## Run the graph
 
-From the project root, cache Maven dependencies once. Then use the offline script with PostgreSQL binaries installed. Set `PG_BINDIR` if the binaries are outside the standard installation directories. Use disposable databases only. The sanitized initial migration is for a fresh database.
+This exercise also needs Maven and PostgreSQL server and client tools. Set `PG_BINDIR` if needed. Use a fresh checkout and a disposable database. First run a database-free test to cache the test runner. The script then starts a disposable PostgreSQL cluster and runs the two graph tests offline.
 
 ```bash
-mvn -B -f workflow/pom.xml -DskipTests test
+mvn -B -f workflow/pom.xml -Dtest=ContractsTest test
 bash tools/review-graph.sh
 ```
 
-Read [the test](workflow/src/test/java/dev/shortener/workflow/OfflinePlannerGraphTest.java) alongside `workflow/target/offline-planner-graph.json`. It samples the local custom-code rule and generates two Java implementations. The real isolated verifier checks 1,072 cases per implementation. The exercise injects failures, demonstrates a bounded retry and fallback, rejects stale decisions and promotes the second revision once to a temporary Git target. Approval identities are simulated. No live service receives a change.
+Expect `PASS OfflinePlannerGraphTest` and `PASS RealVerifierTest`. Read [the test](workflow/src/test/java/dev/shortener/workflow/OfflinePlannerGraphTest.java) alongside `workflow/target/offline-planner-graph.json`. It samples the local custom-code rule and generates two Java implementations. The isolated verifier checks 1,072 cases per implementation. The exercise injects failures, demonstrates a bounded retry and fallback, rejects stale decisions and promotes the second revision once to a temporary Git target. Approval identities are simulated. No live service receives a change.
 
-The [task graph](workflow/src/main/java/dev/shortener/workflow/TaskGraph.java) stores each dependency. [Task tests](workflow/src/test/java/dev/shortener/workflow/TaskGraphTest.java) verify parallel handlers and the join. The [metrics view](workflow/src/main/resources/db/migration/V9__retry_metrics.sql) distinguishes retries, repeated attempts and clarification waits. Only the original submitting OS account can resume a settled run with a recorded reason and the same mode. Shared logins cannot establish individual accountability.
+The [task graph](workflow/src/main/java/dev/shortener/workflow/TaskGraph.java) stores each dependency. [Task tests](workflow/src/test/java/dev/shortener/workflow/TaskGraphTest.java) verify parallel handlers and the join. The [metrics view](workflow/src/main/resources/db/migration/V9__retry_metrics.sql) distinguishes retries, repeated attempts and clarification waits. Only the original submitting OS account can resume a settled run with a recorded reason and the same mode. In demo mode include `--as owner`. Shared logins cannot establish individual accountability.
 
 ## Three development scenarios
 

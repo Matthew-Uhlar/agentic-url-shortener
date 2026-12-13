@@ -1,6 +1,6 @@
 # Review a connected source change
 
-**Watch the completed website run.** [Download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v1/Agentic-URL-Shortener-Reviewer.zip), extract it and open `Evidence/Review.html` → **Live workflow**. You can inspect the URL-validation request, four clarifications, exact patch and approval without a live session. The owner signed the tested revision in the browser. The operator promoted it to disposable Git at the owner’s direction. The shared shortener stayed unchanged.
+**Watch the completed website run.** [Download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v2/Agentic-URL-Shortener-Reviewer.zip), extract it and open `Evidence/Review.html` → **Live workflow**. You can inspect the URL-validation request, four clarifications, exact patch and approval without a live session. The owner signed the tested revision in the browser. The operator promoted it to disposable Git at the owner’s direction. The shared shortener stayed unchanged.
 
 **Compare the earlier label runs.** [Verify both records locally](../README.md#verify-the-signed-result). The [original run](evidence/publication/source-proof.json) used fresh model output and an owner-authorized signature delegated in chat. The [browser rehearsal](evidence/publication/desk-proof.json) used the saved proposal and two synthetic decisions. Each run had its own verification and promotion.
 
@@ -11,6 +11,8 @@
 | Connected generation | A synthetic request and your answers | The operator authorizes model calls for interpretation and generation. You confirm the brief before generation. The same isolated verification and review steps follow. |
 
 ## Browser walkthrough
+
+Have the operator and reviewers ready before starting. Browser polling does not extend the 30-minute idle timeout. A connection lasts at most one hour from operator attachment. Once verification reaches the review stage, the worker allows 18 minutes 20 seconds for both reviews and the final promotion instruction.
 
 These steps require a configured gateway, an administrator and an available operator. For setup, see [operator prerequisites](#operator-prerequisites).
 
@@ -26,7 +28,7 @@ Keep the original tab open and signed in. Its private Ed25519 key is non-extract
 
 The connection is disabled by default. An attended run requires a Linux gateway, a separate trusted Linux worker, an independent technical reviewer and an administrator using an Ed25519-capable browser on a secure origin. These are demonstration keys. They do not establish production identities.
 
-The gateway only coordinates data. The [worker and review protocol](SOURCE-WORKFLOW.md#worker-and-review-protocol) requires a built workflow JAR, restricted PostgreSQL role and a separately provisioned launcher. This source edition omits launcher installation and deployment configuration. Never pass a browser session, model credentials or reviewer private keys to the worker.
+The gateway coordinates data for source changes. The worker reads and validates the candidate in one pass before materializing its files. The published website session predates this reader update. The [worker and review protocol](SOURCE-WORKFLOW.md#worker-and-review-protocol) requires a built workflow JAR, restricted PostgreSQL role and a separately provisioned launcher. This source edition omits launcher installation and deployment configuration. Never pass a browser session, model credentials or reviewer private keys to the worker.
 
 For a local rehearsal on a provisioned setup, use the [Workshop environment](../README.md#local-workshop) with the Python `cryptography` package installed. Start the gateway with the option below in place of the usual serve command. Keep its data directory private.
 

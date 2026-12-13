@@ -27,7 +27,6 @@ def save(path, contents):
 def run(exchange, home):
     exchange_io.validate(exchange)
     check({p.name for p in exchange.iterdir()} == {"candidate.json", "reviewers.json"})
-    exchange_io.read_bytes(exchange / "candidate.json", 400000)
     bundle = source_agent.read_candidate(exchange / "candidate.json")
     brief = bundle["brief"]
     keys = exchange_io.read_json(exchange / "reviewers.json", 4096)

@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import uuid
 
+import source_exchange as exchange_io
 import source_flow as flow
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -81,9 +82,8 @@ def run(data, command, value):
 
 
 def read_candidate(path):
-    """Import only data. Revalidate against trusted sources before constructing the scenario."""
-    flow.check(path.is_file() and not path.is_symlink() and path.stat().st_size <= 400000)
-    data = json.loads(path.read_bytes(), object_pairs_hook=flow.unique)
+    """Validate the exact candidate bytes admitted by the exchange reader."""
+    data = exchange_io.read_json(path, 400000)
     brief, response = data["brief"], data["response"]
     flow.check(data["state"] == "ready-for-verification" and brief["mode"] == "operator"
                and not brief["questions"] and brief["criteria"] and data["calls"][-1]["phase"] == "generate"

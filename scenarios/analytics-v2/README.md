@@ -16,7 +16,7 @@ bash scenarios/analytics-v2/check.sh
 ```
 
 Use Linux or WSL with Git, Python 3, JDK 21, Maven and PostgreSQL server and client
-tools. Maven needs its dependencies locally or access to download them. Use `bash scenarios/analytics-v2/check.sh -o` with a populated local cache. Each variant gets a temporary local database.
+tools. Run the command above once with dependency access. The Spring tests use additional dependencies beyond those cached by the workflow tests. For later offline runs, use `bash scenarios/analytics-v2/check.sh -o`. Each variant gets a temporary local database.
 The script ignores existing application and workflow database URLs.
 
 The [tests](analytics.patch) wait for the asynchronous writer, compare the API

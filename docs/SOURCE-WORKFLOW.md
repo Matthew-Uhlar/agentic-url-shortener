@@ -1,6 +1,6 @@
 # From a request to a tested source change
 
-For the latest website demonstration, [download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v1/Agentic-URL-Shortener-Reviewer.zip) and open `Evidence/Review.html` → **Live workflow**. The model asked four questions about validating a URL before link creation. The owner signed the tested revision in the browser. The operator promoted it to disposable Git storage at the owner’s direction. The live API stayed unchanged.
+For the latest website demonstration, [download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v2/Agentic-URL-Shortener-Reviewer.zip) and open `Evidence/Review.html` → **Live workflow**. The model asked four questions about validating a URL before link creation. The owner signed the tested revision in the browser. The operator promoted it to disposable Git storage at the owner’s direction. The live API stayed unchanged.
 
 This walkthrough covers the earlier label change and the local planning exercises. The [connected workflow](SOURCE-DESK.md) explains how a separate operator and worker participate in browser review. Return to the [project overview](../README.md) for the guide, release notes and checksums.
 
@@ -27,7 +27,7 @@ python3 tools/engineering-workspace/source_review.py verify \
   --patch docs/evidence/publication/source-proof.patch
 ```
 
-The verifier recomputes the confirmed brief, plan, contract and patch digests, checks the displayed answers and verifies both recorded Ed25519 decisions against the run, role, candidate commit and test evidence. A second AI agent performed the technical review. The owner approved this exact candidate in chat and delegated the demo signature. One operator controlled both local demo keys. **The signatures demonstrate key possession in a disposable exercise.** Trusted identity enrollment and separate key custody would be required for production. Model usage and timestamps are operator records. A verifier can check the signed result without trusting those timings.
+The verifier recomputes the confirmed brief, plan, contract and patch digests, checks the displayed answers and verifies both recorded Ed25519 decisions against the run, role, candidate commit and test evidence. A second AI agent performed the technical review. The owner approved this exact candidate in chat and delegated the demo signature. One operator controlled both local demo keys. **The signatures demonstrate key possession in a disposable exercise.** Trusted identity enrollment and separate key custody would be required for production. Model usage and timestamps are operator records. The signatures bind an evidence digest. The exported record cannot independently reconstruct all test receipts or authenticate the later smoke result. See [verification limits](REVIEW.md#what-the-evidence-proves).
 
 ## Try the example without a model
 
@@ -84,12 +84,15 @@ Source journals are private to the signed-in session. Sign-out ends browser acce
 
 ## Reproduce the checks
 
-Run the authenticated intake tests with the [Workshop dependencies](../README.md#local-workshop) installed. Install `cryptography` separately to include the signature checks. The Maven command needs a disposable PostgreSQL instance and a populated cache or permission to download dependencies.
+Run these commands from the source root with the [Workshop dependencies](../README.md#local-workshop) installed. Run the database command in the subshell shown to keep existing database settings out of the test. Install `cryptography` separately to include the signature checks. The Maven command needs a disposable PostgreSQL instance and a populated cache or permission to download dependencies.
 
 ```sh
 python3 -B tools/engineering-workspace/test_source_agent.py
 python3 -B tools/engineering-workspace/test_source_flow.py
-bash tools/with-postgres.sh mvn -B -f workflow/pom.xml verify
+(
+  unset WORKFLOW_DB_URL WORKFLOW_DB_USER WORKFLOW_DB_PASSWORD
+  bash tools/with-postgres.sh mvn -B -f workflow/pom.xml verify
+)
 ```
 
 The following tests document the separate worker environment. For the source edition's runnable graph exercises, use [the graph walkthrough](../README.md#run-the-graph). These two additional tests require a dedicated, unprivileged Linux test worker, its trusted launcher and a migrated disposable database. Each creates an ephemeral account, uses simulated review decisions, checks refusal of a stale brief digest and promotes only to an isolated test target. Run them with separate workflow homes to retain both exports.

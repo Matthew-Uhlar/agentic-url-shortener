@@ -3,13 +3,16 @@ import copy
 import tempfile
 import importlib.util
 import json
+import os
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 
 import source_agent as agent
+import source_exchange as exchange
 import source_flow as flow
 import source_review as review
+import source_worker as worker
 
 
 class OperatorIntake(unittest.TestCase):
@@ -65,6 +68,76 @@ class OperatorIntake(unittest.TestCase):
             agent.run(self.data, "interpret", None)
         self.assertEqual(ask.call_count, 1)
         self.assertNotIn("response", self.data)
+
+
+class CandidateIntake(unittest.TestCase):
+    """Exercise the real exchange reader and stop before creating a workspace."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.exchange = Path(folder.name).resolve()
+        self.path = self.exchange / "candidate.json"
+        self.keys = self.exchange / "reviewers.json"
+        self.write(self.keys, flow.encoded({"technical": "01" * 32, "owner": "02" * 32}))
+        record = json.loads((agent.ROOT / "docs/evidence/publication/source-proof.json").read_bytes())
+        response = json.loads((agent.ROOT / "scenarios/labeled-links/example/response.json").read_bytes())
+        self.bundle = {"state": "ready-for-verification", "brief": record["brief"],
+                       "briefSha256": flow.sha(flow.encoded(record["brief"])),
+                       "calls": record["calls"], "response": response}
+        self.write(self.path, flow.encoded(self.bundle))
+
+    @staticmethod
+    def write(path, data):
+        path.write_bytes(data)
+        path.chmod(0o600)
+
+    def test_worker_uses_only_the_checked_snapshot(self):
+        original = exchange.read_bytes
+        reads = []
+
+        def read_once(path, limit):
+            data = original(path, limit)
+            if path == self.path:
+                reads.append(limit)
+                # The handoff may no longer exist once its checked bytes are returned.
+                path.rename(path.with_suffix(".consumed"))
+            return data
+
+        class ReadyForWorkspace(Exception):
+            pass
+
+        with patch.object(exchange, "read_bytes", side_effect=read_once), \
+             patch.object(worker, "Workspace", side_effect=ReadyForWorkspace):
+            with self.assertRaises(ReadyForWorkspace):
+                worker.run(self.exchange, self.exchange / "unused")
+        self.assertEqual(reads, [400000])
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file permissions")
+    def test_rejects_nonprivate_candidate(self):
+        self.path.chmod(0o644)
+        with self.assertRaises(flow.SourceError):
+            agent.read_candidate(self.path)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX links")
+    def test_rejects_multiple_names_for_candidate(self):
+        os.link(self.path, self.exchange / "additional-name")
+        with self.assertRaises(flow.SourceError):
+            agent.read_candidate(self.path)
+
+    def test_rejects_duplicate_fields_and_oversized_input(self):
+        for raw in (b'{"state":"first","state":"second"}', b" " * 400001):
+            with self.subTest(length=len(raw)), self.assertRaises(flow.SourceError):
+                self.write(self.path, raw)
+                agent.read_candidate(self.path)
+
+    def test_rejects_changed_confirmed_brief_or_response(self):
+        for key in ("brief", "response"):
+            changed = copy.deepcopy(self.bundle)
+            changed[key]["summary"] = "Different request"
+            self.write(self.path, flow.encoded(changed))
+            with self.subTest(key=key), self.assertRaises(flow.SourceError):
+                agent.read_candidate(self.path)
 
 
 class PublishedProof(unittest.TestCase):
