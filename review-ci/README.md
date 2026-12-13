@@ -4,7 +4,7 @@ Run these checks on a clean copy of the **public source**. They exercise the wor
 
 ## Run locally
 
-Use a dedicated, unprivileged Linux x86-64 account with few other processes and working user and network namespaces. Follow the [graph prerequisites](../README.md#run-the-graph). Use Git 2.45.1 or newer, JDK 21 at `/usr/lib/jvm/java-21-openjdk-amd64`, Python 3.13 with venv, Maven 3.9, PostgreSQL server and client tools, bubblewrap, libseccomp and util-linux. Set `PG_BINDIR` to the PostgreSQL binary directory if needed. Keep the virtual environment, results and application data outside the checkout.
+Use a dedicated, unprivileged Linux x86-64 account with few other processes and working user and network namespaces. Follow the [graph prerequisites](../README.md#run-the-graph). Use Git 2.45.1 or newer, JDK 21 at `/usr/lib/jvm/java-21-openjdk-amd64`, Python 3.13 with venv, Maven 3.9, PostgreSQL server and client tools, bubblewrap with `--size` support, libseccomp with `futex_waitv` support and util-linux. Set `PG_BINDIR` to the PostgreSQL binary directory if needed. Keep the virtual environment, results and application data outside the checkout.
 
 From the root of the public Git checkout, use Bash.
 
@@ -46,7 +46,7 @@ The runner reports only counts and digests. If a stage fails, rerun the command 
 
 ## Public GitHub run
 
-A maintainer selects **Actions → Reviewer checks → Run workflow** on the default branch of the public repository. Pushes and pull requests do not start this workflow. It uses a [standard public Ubuntu runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), a 30-minute validation limit, a five-minute provenance limit and one concurrency group. The validation job checks the revision link and demo signatures. It has read access and no deployment credentials. It starts the Compose stack on the runner, checks the API, verifies the running image matches the scanned image and retains the two small report files for one day.
+A maintainer selects **Actions → Reviewer checks → Run workflow** on the default branch of the public repository. Pushes and pull requests do not start this workflow. It uses a [standard public Ubuntu runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), a 30-minute validation limit, a five-minute provenance limit and one concurrency group. The runner uses checksum-pinned Debian 12 builds of bubblewrap and libseccomp inside a private mount namespace for testing. This keeps both sandbox controls available on Ubuntu 22.04. The validation job checks the revision link and demo signatures. It has read access and no deployment credentials. It starts the Compose stack on the runner, checks the API, verifies the running image matches the scanned image and retains the two small report files for one day.
 
 The [attestation](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) job reads the successful report without checking out application code. It verifies the digest and source revision before requesting GitHub provenance for `review.json`. After extracting the artifact, verify it from that folder.
 

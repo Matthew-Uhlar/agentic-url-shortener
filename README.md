@@ -89,7 +89,7 @@ For new code, see the [operator workflow](docs/SOURCE-WORKFLOW.md) and [browser 
 | Exercise the scheduler and verifier | [Run the graph](#run-the-graph) | A bounded retry, a fallback, a rejected stale decision and an isolated promotion. |
 | Check the analytics correction | [Analytics v2](scenarios/analytics-v2/README.md) | HEAD preserves the count. A successful GET adds one. |
 
-Use a dedicated unprivileged Linux x86-64 account, Bash, Git 2.45.1 or later, OpenJDK 21 at `/usr/lib/jvm/java-21-openjdk-amd64`, Python 3.13 with venv, bubblewrap, libseccomp and util-linux. User and network namespaces must work. The isolated verifier has a 64-process limit that counts threads across the account. Use an idle test account. On Ubuntu 26.04, the launcher also expects root-owned GNU env at `/usr/bin/gnuenv`.
+Use a dedicated unprivileged Linux x86-64 account, Bash, Git 2.45.1 or later, OpenJDK 21 at `/usr/lib/jvm/java-21-openjdk-amd64`, Python 3.13 with venv, bubblewrap with `--size` support, libseccomp with `futex_waitv` support and util-linux. User and network namespaces must work. The isolated verifier has a 64-process limit that counts threads across the account. Use an idle test account. On Ubuntu 26.04, the launcher also expects root-owned GNU env at `/usr/bin/gnuenv`.
 
 Run this preflight from the repository root before testing generated code. Stop if isolation checks fail.
 

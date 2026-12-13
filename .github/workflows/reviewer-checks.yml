@@ -35,6 +35,22 @@ jobs:
           sudo useradd --create-home --shell /bin/bash reviewworker
           sudo -u reviewworker mkdir -m 700 /home/reviewworker/src
           git archive --format=tar "$GITHUB_SHA" | sudo -u reviewworker tar -xf - -C /home/reviewworker/src
+      - name: Verify compatible isolation tools for the test process
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Jammy's packages lack the tmpfs size limit and the futex_waitv mapping.
+          # Only extract the two checksum-pinned Debian 12 packages. No install scripts.
+          cd "$RUNNER_TEMP"
+          base=https://deb.debian.org/debian/pool/main
+          curl -fsSL --retry 2 "$base/b/bubblewrap/bubblewrap_0.8.0-2+deb12u1_amd64.deb" -o bubblewrap.deb
+          curl -fsSL --retry 2 "$base/libs/libseccomp/libseccomp2_2.5.4-1+deb12u1_amd64.deb" -o seccomp.deb
+          sha256sum --check <<'DIGESTS'
+          3cc9134a3286ad01a323dcd924ba123eb634cefaeec82d774257e06308aeaadb  bubblewrap.deb
+          108fe67957ca7cf9ba51d801118a1b37d404bea7b6e365025cd00779e9eca38d  seccomp.deb
+          DIGESTS
+          dpkg-deb -x bubblewrap.deb isolation
+          dpkg-deb -x seccomp.deb isolation
       - name: Validate Compose and build the unprivileged application image locally
         shell: bash
         run: |
@@ -56,7 +72,14 @@ jobs:
           set -euo pipefail
           home=/home/reviewworker
           path="$pythonLocation/bin:/usr/lib/jvm/java-21-openjdk-amd64/bin:$(dirname "$(command -v mvn)"):$(dirname "$(command -v git)"):/usr/local/bin:/usr/bin:/bin"
-          sudo -u reviewworker env -i HOME="$home" USER=reviewworker PATH="$path" LANG=C.UTF-8 \
+          # Bind only for this process tree. Keep the runner's packages and all sandbox limits.
+          sudo unshare --mount --propagation private -- bash -euc '
+            mount --bind "$1/usr/bin/bwrap" /usr/bin/bwrap
+            lib=/usr/lib/x86_64-linux-gnu/libseccomp.so.2
+            mount --bind "$1$lib" "$(readlink -e "$lib")"
+            shift
+            exec sudo -u reviewworker env -i "$@"
+          ' _ "$RUNNER_TEMP/isolation" HOME="$home" USER=reviewworker PATH="$path" LANG=C.UTF-8 \
             PG_BINDIR=/usr/lib/postgresql/14/bin JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
             SOURCE_SHA="$GITHUB_SHA" bash -euc '
               cd "$HOME/src"
