@@ -1,16 +1,12 @@
 # Shortener API contract
 
-The three [engineering scenarios](../../scenarios/) build this Spring Boot service.
-For the corrected analytics behavior, use the [v2 build and tests](../../scenarios/analytics-v2/README.md).
-They replay the original tasks, compare the results with the recorded receipts and apply
-the correction. The original [contract checks](../../scenarios/contract-lib/)
-and their receipts cover the earlier version.
-The [reviewer site](../../tools/engineering-workspace/WorkspaceProduct.java) runs a separate
-Java product with eight-character codes, process-local links and different API routes.
+This contract describes the Spring API built by the [three scenarios](../../scenarios/). The [current build](../../scenarios/analytics-v2/README.md) verifies the original files before correcting analytics. The earlier [contract checks](../../scenarios/contract-lib/) cover the original behavior.
 
-Stack: Java 21, Spring Boot 4.1.3, PostgreSQL 16, Flyway, plain JDBC (`JdbcClient`).
-Module: `shortener/` (its own Maven project, artifact `shortener`, jar
-`shortener/target/shortener-0.1.0-SNAPSHOT.jar`, base package `dev.shortener.app`).
+The [reviewer site](../../tools/engineering-workspace/WorkspaceProduct.java) is a separate app with eight-character codes, in-memory links and different routes.
+
+- **Stack** — Java 21, Spring Boot 4.1.3, PostgreSQL 16, Flyway and JDBC (`JdbcClient`).
+- **Maven module** — `shortener/`, artifact `shortener`, base package `dev.shortener.app`.
+- **Built service** — `shortener/target/shortener-0.1.0-SNAPSHOT.jar`.
 
 ## Configuration (environment variables)
 
@@ -26,10 +22,7 @@ against an empty database.
 
 ## Errors
 
-Except for bodyless `HEAD` responses, every 4xx/5xx response, `404` included,
-has an RFC 9457 `application/problem+json` body
-with at least `status`, `title`, and for validation failures a machine-readable `code`
-(listed per endpoint). An empty error body does not conform.
+All 4xx and 5xx responses, including `404`, require an RFC 9457 `application/problem+json` body with `status` and `title`. Validation errors also include the endpoint’s `code`. Only `HEAD` omits the body.
 
 ## Stage 1: greenfield `greenfield-shortener-core`
 
@@ -43,22 +36,16 @@ with at least `status`, `title`, and for validation failures a machine-readable 
 - `code`: 7 characters from `[0-9A-Za-z]`, generated with `SecureRandom`, unique (DB unique
   constraint; retry on collision at most 5 times, then `503 code=code_space_exhausted`).
 - `shortUrl` = `SHORTENER_BASE_URL + "/" + code`. `createdAt` is ISO-8601 UTC.
-- Creating the same URL twice returns two different codes (no dedup; documented trade-off).
+- Creating the same URL twice returns two different codes.
 - `{code}` paths that do not match `[0-9A-Za-z]{7}` return `404` without a DB query.
 - Reserved first segments (`api`, `actuator`) never route to a redirect.
 
 ### Internal seam the reviewer-owned tests rely on
 
-The verifier adds its own JUnit tests (`scenarios/contract-lib/reviewer-tests/`) to the
-module at `shortener/src/test/java/dev/shortener/reviewer/` (a path candidates may not
-write) and requires them to pass. They use only:
+The verifier copies JUnit tests from `scenarios/contract-lib/reviewer-tests/` to `shortener/src/test/java/dev/shortener/reviewer/`. Candidates cannot edit that directory. All tests must pass.
 
-- `dev.shortener.app.ShortenerApplication`, the `@SpringBootApplication` class;
-- `dev.shortener.app.code.CodeGenerator`, an interface `String next()` that is the only
-  source of candidate codes: link creation calls the single `CodeGenerator` bean once per
-  attempt (the first try and each retry), so a test can replace the bean
-  (`@MockitoBean`) to force collisions; the app must start with the test classpath
-  (`spring-boot-starter-test`) and a web server on a random port (`RANDOM_PORT`).
+- `dev.shortener.app.ShortenerApplication` starts the app with `@SpringBootApplication`. Tests use `spring-boot-starter-test` and a random web port (`RANDOM_PORT`).
+- `dev.shortener.app.code.CodeGenerator` provides `String next()`. Creation must call the single bean once per attempt, including retries. This lets a test force collisions with `@MockitoBean`.
 
 ## Stage 2: brownfield `brownfield-click-analytics` (adds to stage 1, changes nothing above)
 
@@ -69,21 +56,12 @@ write) and requires them to pass. They use only:
   `NULL` for missing or unusable referrers and IP literals, including bracketed IPv6.
   The recorder never collects the visitor's address, cookies or user agent. A hostname
   can still identify an organization or individual.
-- A failure to record a click must not fail the redirect (logged and counted instead, not
-  retried later), and a slow or blocked click store must not delay it noticeably (the
-  verifier allows 3 s).
-- Recording may be asynchronous: a click must appear in stats within 5 s of its redirect
-  (each click, measured from its own redirect); the verifier reads exact counts only after
-  those 5 s, so a late extra or retried click is caught.
-  Clicks dropped on queue overflow or at shutdown are counted, not retried. Clicks still
-  queued when the process crashes are lost and not counted: the queue is in memory, and
-  durable crash-loss accounting is out of scope (documented trade-off).
+- Redirects must complete within 3 seconds even if recording fails or blocks. Log and count failures without retrying them.
+- Each recorded click must appear in statistics within 5 seconds of its redirect. The verifier checks exact counts after that window to catch duplicates.
+- Count clicks dropped on queue overflow or shutdown without retrying them. A crash loses events still in memory, so they cannot be counted.
 - `GET /api/links/{code}/stats` -> `200 {"code","totalClicks","lastClickAt","clicksByDay":[{"date":"YYYY-MM-DD","clicks":n}]}`.
-  `totalClicks` and `lastClickAt` cover **all** recorded clicks (lifetime); only
-  `clicksByDay` is windowed, to the last 30 UTC days (today and the 29 days before it; a
-  click 30 days before today is outside),
-  days with zero clicks omitted, ascending by date. `lastClickAt` is `null` with no clicks.
-  `404` unknown code.
+  `totalClicks` and `lastClickAt` cover the link’s lifetime. Without clicks, `lastClickAt` is `null`.
+  `clicksByDay` covers today and the previous 29 UTC days in ascending order, skipping days with no clicks. An unknown code returns `404`.
 - Unknown or malformed codes, metadata requests and stats reads record no clicks.
 
 **Version history.** The [original replay](../evidence/orchestration/)
@@ -102,18 +80,13 @@ requests across all three analytics variants. Existing rows and totals remain un
 - Optional `expiresAt` (ISO-8601, must be in the future, at most 365 days ahead, else
   `400 code=invalid_expiry`). Returned in the body (`null` when absent).
 - Expired links return `410 Gone` on both `GET` and `HEAD`, without a redirect or click.
-  Only `GET` has a problem body. (There is
-  no clock seam: the verifier checks this in real time, with a link that expires ~3 s
-  after creation, polling until it answers 410.)
+  Only `GET` includes an error body. The verifier creates a link that expires after about 3 seconds and polls in real time for `410`.
   `GET /api/links/{code}` still returns `200` with `expiresAt` and `"expired": true`.
 - Existing links created before stage 3 keep working (no expiry, not re-validated).
 
 ## Storage contract for verification
 
-The parent-owned verifier also checks storage directly (privacy, the 30-day window, failure
-isolation, durability across restart and upgrade), so these tables are part of the contract.
-They are what the stage 1 and 2 Flyway migrations (`V1__links.sql`, `V2__click_events.sql`)
-create, in schema `public`:
+The verifier reads these tables in the `public` schema to check privacy, the 30-day window, failure handling and persistence. Flyway creates them in `V1__links.sql` and `V2__click_events.sql`.
 
 | Table | Columns the verifier relies on |
 |---|---|

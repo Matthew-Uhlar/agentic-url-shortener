@@ -2,7 +2,7 @@
 
 [Download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/latest/download/Agentic-URL-Shortener-Reviewer.zip) · [Four-page guide](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/latest/download/Agentic-URL-Shortener-Guide.pdf) · [Local setup](../README.md#pick-a-starting-point)
 
-**Start with the saved website session.** Extract the ZIP, open `Evidence/Review.html` and select **Live workflow**. You can inspect each decision without running code. For hands-on verification, [run the two graph tests](../README.md#run-the-graph) against a disposable database.
+**Start with the website recording.** Extract the ZIP, open `Evidence/Review.html` and choose **Live workflow**. To exercise the scheduler yourself, [run the two graph tests](../README.md#run-the-graph) with a temporary database.
 
 ## What to review
 
@@ -16,9 +16,9 @@
 
 ## Control flow
 
-The Workshop handles short links and bounded rules. The source workflow builds a separate Java service. Keeping candidate execution on a Linux worker lets the shared site continue serving links during verification. The trade-off is an attended setup for fresh generation.
+The Workshop creates short links and applies rules. A separate Linux worker builds proposed Java changes so the website can keep serving links. A new model run needs an operator.
 
-In the website session, the requester asked to check a URL before creating a link. The model asked four questions. The operator answered with permission and confirmed six acceptance criteria. One subsequent call generated the controller, tests and documentation together. The worker turned that proposal into dependent tasks. The Java scheduler controlled integration, verification and release.
+In the website example, the user wanted to check a URL before saving a link. The operator answered four questions on the user’s behalf and confirmed six requirements. One model call produced the controller, tests and documentation. The Java scheduler coordinated the tasks below.
 
 ```mermaid
 flowchart TD
@@ -39,11 +39,13 @@ flowchart TD
   M -->|Failure| N[Restore previous revision]
 ```
 
-The diagram groups the 14 tasks and their decision points. Baseline checks and design overlapped. After testing, security checks and the change note overlapped. PostgreSQL stores dependencies, attempts, revisions and decisions. A changed revision needs fresh approval. [Policy checks](../workflow/src/main/java/dev/shortener/workflow/SecurityTask.java) restrict changed paths and scan for selected APIs. A passing scan cannot establish regulatory compliance.
+The **14 tasks** included two pairs that ran in parallel. Design ran alongside the initial checks. Security checks ran alongside the change note. PostgreSQL stores dependencies, attempts, revisions and decisions. Each new revision needs fresh approval.
+
+[Policy checks](../workflow/src/main/java/dev/shortener/workflow/SecurityTask.java) restrict file paths and flag selected APIs. They cannot establish regulatory compliance.
 
 ## Three scenarios
 
-These four recorded builds used predefined patches and simulated approvals. Each row links to the work breakdown and actual task results. Use **Three scenarios** in the ZIP for a readable timeline.
+The three scenarios produced four builds because “safer” had two interpretations. These runs used predefined patches and simulated approvals. Open **Three scenarios** in the ZIP for the timeline.
 
 | Scenario | Engineering decision | Recorded validation |
 | --- | --- | --- |
@@ -58,11 +60,11 @@ In a [separate replan](evidence/publication/replan-observed.json), the workflow 
 
 ## Checks on this edition
 
-The [revised hostname example](../evidence/revision-demo/README.md) uses new model output and a real isolated worker. It compares two generations from the same input, then changes the request before promotion. Unlike the replay above, this creates a linked run with a fresh plan and stops the earlier one. It used the operator tools directly. The recorded website session remains a separate example.
+The [hostname example](../evidence/revision-demo/README.md) used Codex through a local operator and an isolated worker. Two generations from the same brief produced different patches. When the request changed, the worker stopped the original run and linked it to a new plan. This exercise ran separately from the website session.
 
-The [Spring launcher](../spring-demo/README.md) starts a local service, applies three migrations and exposes a health check. Three short loopback trials each sent 200 timed redirects using four clients. Each showed 201 recorded clicks including warm-up and retained the data after the application restarted. Measured p95 latency ranged from 3.53 to 4.19 ms. This tests a local setup, with no claim about production load or uptime.
+The [Spring launcher](../spring-demo/README.md) applies three migrations and checks service health. In [three local trials](../spring-demo/measurements.json), four clients sent 200 timed requests per trial. Each restart preserved 201 clicks including warm-up. The 95th percentile for redirect latency ranged from 3.53 to 4.19 ms. These short trials cannot predict production performance.
 
-The [manual CI workflow](../.github/workflows/reviewer-checks.yml) builds and tests the application. Its [security checks](../review-ci/README.md) cover selected Python rules, possible secrets in the exported source, packaged dependencies and the application image. The workflow requests a signed report after passing checks. These are separate from the per-change policy checks and from the historical signatures.
+The [release checks](https://github.com/Matthew-Uhlar/agentic-url-shortener/actions/runs/49079226793) passed on [reviewer-v3](https://github.com/Matthew-Uhlar/agentic-url-shortener/tree/reviewer-v3). The [manual workflow](../.github/workflows/reviewer-checks.yml) tested the app and scanned code, dependencies and the application image. The image had no critical or high findings. See the [scan scope](../review-ci/README.md) and the signed report under `Engineering/evidence/ci/` in the ZIP.
 
 ## Recovery and timing
 
@@ -76,9 +78,9 @@ The worker reported 30 compatibility checks and 166 module tests for URL validat
 
 Codex reviewed the tested change. The owner signed in the browser and separately authorized the operator to promote the exact candidate to disposable Git. The endpoint exists only in that candidate. A new feature may require new independent tests.
 
-The [verification commands](../README.md#verify-the-signed-result) check saved artifacts and the decisions bound to the revision. The demo keys establish key possession. Production use would require trusted enrollment and separate custody. The published summaries cannot reconstruct every raw test receipt or independently authenticate a later smoke result.
+The [verification commands](../README.md#verify-the-signed-result) confirm that both demo keys signed the same revision. They cannot establish the signers’ identities, reconstruct every test receipt or authenticate the later smoke test. Production use would require separate key custody and trusted enrollment.
 
-**Version note.** The recorded website run predates the single-read worker fix. The current [worker](../tools/engineering-workspace/source_worker.py) uses the [checked input](../tools/engineering-workspace/source_agent.py) directly. [Regression tests](../tools/engineering-workspace/test_source_agent.py) cover that handoff. The original signed run remains unchanged.
+**Version note.** The recorded session predates the [worker fix](../tools/engineering-workspace/source_worker.py). The worker now uses the [checked input](../tools/engineering-workspace/source_agent.py) without reopening it. [Regression tests](../tools/engineering-workspace/test_source_agent.py) cover this change.
 
 ## Verify the earlier label runs
 

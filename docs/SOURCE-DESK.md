@@ -1,8 +1,8 @@
 # Review a connected source change
 
-**Watch the completed website run.** [Download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/latest/download/Agentic-URL-Shortener-Reviewer.zip), extract it and open `Evidence/Review.html` → **Live workflow**. You can inspect the URL-validation request, four clarifications, exact patch and approval without a live session. The owner signed the tested revision in the browser. The operator promoted it to disposable Git at the owner’s direction. The shared shortener stayed unchanged.
+**Review the website recording.** [Download the ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/latest/download/Agentic-URL-Shortener-Reviewer.zip) and open **Live workflow** in `Evidence/Review.html`. Follow four questions through the URL validation patch and owner signature. The operator promoted that revision to disposable Git. The shared service stayed unchanged.
 
-**Compare the earlier label runs.** [Verify both records locally](../README.md#verify-the-signed-result). The [original run](evidence/publication/source-proof.json) used fresh model output and an owner-authorized signature delegated in chat. The [browser rehearsal](evidence/publication/desk-proof.json) used the saved proposal and two synthetic decisions. Each run had its own verification and promotion.
+**Compare the label runs.** The [original run](evidence/publication/source-proof.json) used new model output and a delegated signature. The [browser rehearsal](evidence/publication/desk-proof.json) used a saved proposal and simulated decisions. [Verify both runs locally](REVIEW.md#verify-the-earlier-label-runs).
 
 | Mode | Input | What runs now |
 | --- | --- | --- |
@@ -12,31 +12,35 @@
 
 ## Browser walkthrough
 
-Have the operator and reviewers ready before starting. Browser polling does not extend the 30-minute idle timeout. A connection lasts at most one hour from operator attachment. Both versions share a time and attempt limit. A replacement does not reset the clock.
+Have the operator and reviewers ready. The 30-minute idle timeout still applies while the browser polls. Both versions share the same attempt limits and one hour from operator connection.
 
-These steps require a configured gateway, an administrator and an available operator. For setup, see [operator prerequisites](#operator-prerequisites).
+You need a configured gateway, administrator and available operator. See [operator prerequisites](#operator-prerequisites).
 
-1. In **Engineering Access**, select **Open connected workflow**. Check the operator status and mode before sending anything. For a fresh request, enter the requirement in the main field, choose the applicable acceptance checks and select **Send requirement to operator**.
-2. For a rehearsal, choose **Use the link label example** and **Start recorded rehearsal**. Select **Fill recorded answers**, inspect each answer and submit them. Fresh generation allows other answers and follow-up questions. Keep personal information and secrets out of all requests and answers.
-3. Review the scope, criteria and independent checks. Confirm only if they reflect your intent. General compatibility tests cannot establish every new business rule. The label and password profiles add dedicated checks. Stop the run if the coverage is insufficient.
-4. Inspect the task dependencies, exact patch, test totals and review details. After the technical reviewer signs, the browser verifies the technical decision and evidence against the confirmed brief. Review the patch and choose a signed approval or rejection.
-5. Only after both approvals, **Promote isolated change** applies this revision to a disposable Git target and runs a smoke test. The running shortener stays unchanged. Download the record and patch, inspect them for sensitive data and [verify the signatures](../README.md#verify-the-signed-result) using the downloaded `record.json` and `candidate.patch` as the `--record` and `--patch` inputs to `source_review.py verify`.
+1. Select **Engineering Access → Open connected workflow**. Check the mode and operator status. Use synthetic data only.
+2. Choose a path.
+   - **New request** — Enter the requirement, select the checks and choose **Send requirement to operator**. Answer any follow-up questions.
+   - **Rehearsal** — Choose **Use the link label example → Start recorded rehearsal → Fill recorded answers**. Review and submit those answers.
+3. Confirm the scope and criteria only if the checks cover your request. General checks cover compatibility. The label and password examples add feature tests. Stop if coverage is insufficient.
+4. Inspect the tasks, dependencies, patch and test results. The browser verifies the technical reviewer’s signature against your confirmed request and evidence. Sign approval or rejection.
+5. With both approvals, **Promote isolated change** sends the revision to disposable Git and runs a smoke test. Download the record and patch. Check for sensitive data. Follow the [verification example](SOURCE-WORKFLOW.md#verify-the-evidence-offline) with your `record.json` and `candidate.patch`.
 
-Keep the original tab open and signed in. Its private Ed25519 key is non-extractable and remains in memory. Closing or refreshing the tab loses it. Stop and ask the operator for another connection if a new key is needed. Each connection handles one request and up to one scope revision. Stopping prevents further handoffs. A model call, build or check already dispatched can finish.
+**Keep the original tab open and signed in.** Closing or refreshing loses the temporary Ed25519 key and requires a new connection. Each connection handles one request and one optional revision. Stopping prevents further handoffs. Work already underway can finish.
 
 ## Change the requirement before promotion
 
-On a gateway and worker running this source revision, use **Replace this request** once during owner review or after owner approval. Describe the complete new scope and choose the acceptance checks. This option requires a fresh operator session. It is unavailable during recorded rehearsals.
+For a fresh request, choose **Replace this request** once before promotion. You can do this during owner review or after signing. Describe the full revised request and select the checks. This requires a live operator session. Recorded rehearsals lack this option.
 
-The worker retires the earlier run before requesting a new interpretation. The same browser session keeps the history. The replacement uses a separate graph because the original input and plan are immutable. Earlier decisions cannot authorize promotion. Check the new questions, compare criteria and file paths, then confirm the revised brief. The worker rebuilds from the trusted baseline, reruns checks and requires both decisions again. A stopped or failed replacement leaves the old run retired.
+1. The worker stops the original run. Its plan and decisions stay in the history. They cannot authorize the replacement.
+2. Answer the new questions. Compare the criteria and affected files, then confirm the revised request.
+3. The worker creates a linked plan, rebuilds from the original source and repeats the checks. Both reviewers must decide again. Stopping the replacement leaves the old run closed.
 
-Read the [hostname and HTTPS exercise](../evidence/revision-demo/README.md) for the exact before and after patches, an independent test suite and a second generation from the same prompt. This local exercise used the operator adapter and worker directly.
+The [hostname and HTTPS example](../evidence/revision-demo/README.md) compares both patches, the independent tests and a repeated prompt. It used the local operator and worker directly.
 
 ## Operator prerequisites
 
 The connection is disabled by default. An attended run requires a Linux gateway, a separate trusted Linux worker, an independent technical reviewer and an administrator using an Ed25519-capable browser on a secure origin. These are demonstration keys. They do not establish production identities.
 
-The gateway coordinates data for source changes. The worker reads and validates the candidate in one pass before materializing its files. The published website session predates this reader update. The [worker and review protocol](SOURCE-WORKFLOW.md#worker-and-review-protocol) requires a built workflow JAR, restricted PostgreSQL role and a separately provisioned launcher. This source edition omits launcher installation and deployment configuration. Never pass a browser session, model credentials or reviewer private keys to the worker.
+The gateway coordinates the request. The worker now validates a single copy of the proposed files. The website recording predates this fix. The [worker](SOURCE-WORKFLOW.md#worker-and-review-protocol) needs a built workflow JAR, restricted PostgreSQL role and trusted launcher. This edition omits launcher installation and deployment settings. Never send the worker a session, model credentials or signing keys.
 
 For a local rehearsal on a provisioned setup, use the [Workshop environment](../README.md#local-workshop) with the Python `cryptography` package installed. Start the gateway with the option below in place of the usual serve command. Keep its data directory private.
 

@@ -1,25 +1,28 @@
 # Run the Spring shortener
 
-From the repository root on Linux or WSL, run this as a non-root user.
+Run the **Spring Boot API** from the repository root on Linux or WSL as a non-root user. For containers, skip to [Docker Compose](#docker-compose-option).
 
 ```bash
 python3 -B spring-demo/run.py
 ```
 
-This starts the **Java 21 Spring Boot API** on loopback with a fresh PostgreSQL database. It runs the [policy and expiry scenario](../scenarios/analytics-v2/README.md) with corrected click analytics. The [builder](../scenarios/analytics-v2/build.py) checks the recorded patch and file hashes, then applies the analytics correction and sets embedded Tomcat to `11.0.30`. The Workshop, workflow engine and separately demonstrated source patches are independent of this API.
+The launcher starts the service on loopback with a temporary PostgreSQL database. The [builder](../scenarios/analytics-v2/build.py) verifies the recorded [policy and expiry scenario](../scenarios/analytics-v2/README.md), corrects click counting and uses Tomcat `11.0.30`. The Workshop and generated examples run separately.
 
-Use Python 3.10+, Git, JDK 21, Maven 3.9 and PostgreSQL 16 or 18 server and client tools. The first Maven build needs public dependency access. Use `--offline` with a populated Spring cache. If discovery fails, set `PG_BINDIR` to the directory containing `initdb`, `postgres` and `psql`. Use `--port 0` to choose a free local port.
+**Requirements** — Python 3.10+, Git, JDK 21, Maven 3.9 and PostgreSQL 16 or 18 server and client tools. Maven needs dependency access on the first run.
 
-Wait for **Ready**. Flyway has applied the link, click and expiry migrations. The root path has no UI. Open the printed health URL or try these requests in a second terminal. Replace `8080` if you selected another port.
+- Set `PG_BINDIR` to the folder containing `initdb`, `postgres` and `psql` if detection fails.
+- Use `--offline` with cached dependencies or `--port 0` to pick a free port.
+
+When **Ready** appears, Flyway has applied all three migrations. Open the printed health URL or run these commands in a second terminal. Replace `8080` with the printed port. The root path has no UI.
 
 ```bash
 curl -i http://127.0.0.1:8080/actuator/health
 curl -i -H 'Content-Type: application/json' -d '{"url":"https://example.org/guide"}' http://127.0.0.1:8080/api/links
 ```
 
-Expect `200` with `UP`, then `201` with a seven-character code. Use the returned `shortUrl` with `curl -i` to see a `302` without following it. Fetch `/api/links/{code}/stats` to check `totalClicks`. Recording is asynchronous. `HEAD` returns the same redirect without counting a visit. See the [API contract](../docs/shortener/API-CONTRACT.md).
+Expect `200` with `UP`, then `201` with a seven-character code. Run `curl -i` on the returned `shortUrl` to see the `302` redirect. Check `totalClicks` at `/api/links/{code}/stats`. Recording is asynchronous. A `HEAD` request redirects without adding a click. See the [API contract](../docs/shortener/API-CONTRACT.md).
 
-Press **Ctrl+C** to stop and discard the demo. The launcher creates a temporary cluster, uses a separate non-superuser application role and ignores existing database environment settings. Keep the process on a trusted machine. The demo API is unauthenticated.
+**Ctrl+C** stops the service and discards the database. The launcher ignores existing database settings and creates a non-superuser app role. Use a trusted machine because this demo has no login.
 
 ## Verify and measure
 
@@ -29,7 +32,11 @@ Run the following instead of starting an interactive instance. No existing datab
 python3 -B spring-demo/run.py --check --port 0
 ```
 
-The check requires health, three successful migrations, rejection of malformed URLs, successful creation and the expected redirect destination. It sends one `HEAD`, one warm-up `GET` and 200 timed `GET` requests. Four clients reuse their connections to the same link. It allows up to ten seconds for the recorded count to reach exactly 201. It then restarts Spring against the same cluster and checks the link and click count again. A failed check returns a nonzero exit status.
+The check exits with an error if any step fails.
+
+1. Verify health, three migrations, URL rejection, creation and the redirect target.
+2. Send one `HEAD`, a warm-up `GET` and 200 timed `GET` requests from four clients. Allow ten seconds for exactly 201 recorded clicks.
+3. Restart Spring with the same database. Check the link and count again.
 
 [Three native runs](measurements.json) used independent PostgreSQL 18.7 clusters on Linux under WSL. The timer includes worker startup and HTTP responses. It excludes compilation, application startup, warm-up, reconciliation and restart.
 
@@ -53,9 +60,9 @@ python3 -B spring-demo/smoke.py
 docker compose -f spring-demo/compose.yaml down --volumes
 ```
 
-Compose publishes only the API on `127.0.0.1:8080`. PostgreSQL 16 has a private network and in-memory data. Its startup script generates new passwords. The application can read only the application role’s password. Recreate the stack together after stopping the database. A database stop discards links and invalidates the previous connection settings.
+Compose exposes only `127.0.0.1:8080`. PostgreSQL 16 uses a private network and temporary storage. Startup creates fresh passwords. The app can read only its own password. Stopping the database discards links and invalidates connection settings. Recreate the whole stack together.
 
-If startup fails, use `docker compose -f spring-demo/compose.yaml ps` and inspect the relevant container logs before bringing down the stack. The recorded measurements above used the native launcher. Container startup was not exercised on the measurement host.
+If startup fails, run `docker compose -f spring-demo/compose.yaml ps` and inspect the logs before stopping the stack. The measurements above used the native launcher. [GitHub tested Compose separately](https://github.com/Matthew-Uhlar/agentic-url-shortener/actions/runs/49079226793).
 
 ## Additional checks
 

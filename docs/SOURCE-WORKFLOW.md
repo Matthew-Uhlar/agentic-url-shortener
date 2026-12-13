@@ -1,25 +1,25 @@
 # From a request to a tested source change
 
-For the latest website demonstration, [download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/latest/download/Agentic-URL-Shortener-Reviewer.zip) and open `Evidence/Review.html` → **Live workflow**. The model asked four questions about validating a URL before link creation. The owner signed the tested revision in the browser. The operator promoted it to disposable Git storage at the owner’s direction. The live API stayed unchanged.
+For the website demonstration, [download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/latest/download/Agentic-URL-Shortener-Reviewer.zip) and select **Live workflow** in `Evidence/Review.html`. The owner signed the URL validation change in the browser. It went to disposable Git.
 
-This walkthrough covers the earlier label change and the local planning exercises. The [connected workflow](SOURCE-DESK.md) explains how a separate operator and worker participate in browser review. Return to the [project overview](../README.md) for the guide, release notes and checksums.
+This guide follows the earlier label example. See [browser review](SOURCE-DESK.md) for the connected workflow and [project overview](../README.md) for downloads and checksums.
 
 ## Start with a fresh change
 
-**“Let creators attach a short label to a link.”** The model asked four questions about access, validation, compatibility and failure handling. The requester asked the operator to choose the test scope. The operator sent the answers back, reviewed six acceptance criteria and confirmed the exact brief. Two interpretation calls and one generation call used Codex CLI with a signed-in ChatGPT session.
+**“Let creators attach a short label to a link.”** The model asked about access, validation, compatibility and errors. With the requester’s permission, the operator chose the test scope, answered and confirmed six criteria. The signed-in Codex CLI used two turns to clarify the request and one to generate code.
 
 | What to inspect | What happened |
 |---|---|
-| [Questions, answers and plan](evidence/publication/source-proof.json) | The model proposed four tasks. Storage preceded the API. Tests and documentation could proceed together after the API. The adapter built the patch from full file contents. |
-| [Exact tested patch](evidence/publication/source-proof.patch) | Fourteen files changed, including a nullable schema migration, API handlers, unit and integration tests, and usage notes. Clients can omit labels. A supplied label is public to anyone with the code and stays out of redirects. |
+| [Questions, answers and plan](evidence/publication/source-proof.json) | Four tasks. Storage came before the API. Tests and documentation could then run together. The adapter built the patch from the proposed files. |
+| [Tested patch](evidence/publication/source-proof.patch) | The 14 files cover a nullable field, API handlers, tests and usage notes. Labels are optional and visible to anyone with the code. Redirects omit them. |
 | [Independent contract](../scenarios/labeled-links/requirement.md) and [checks](../scenarios/contract-lib/label_checks.py) | A separate agent wrote the checks without the candidate. The isolated worker passed the module tests, 30 compatibility checks and five feature checks. The scheduler recorded a security scan and release readiness. |
-| [Review and release](evidence/publication/source-proof.json) | The technical reviewer checked the implementation and verified that the reviewed and tested patches produce the same Git tree. **All 15 tasks completed.** Two signed decisions authorized promotion of the tested commit to a disposable Git target. The post-promotion smoke test passed. The worker refused invalid signatures and stale evidence at both gates. |
+| [Review and release](evidence/publication/source-proof.json) | The reviewer matched the reviewed and tested Git trees. Both gates rejected invalid signatures and stale evidence. Two signed decisions authorized isolated promotion. **All 15 tasks passed**, including smoke testing. |
 
-The test answers set a creation-only public field with 1–40 Unicode code points after trimming. Invalid values fail with HTTP 400 before storage. The independent verifier checks edge cases including 40 supplementary characters, duplicate labels, old clients and restart. In a local Workshop, choose **View code and tests** for a shorter view of the run.
+Creators can set a public label of 1–40 Unicode code points after trimming. Invalid values return HTTP 400 before storage. Independent checks include 40 supplementary characters, duplicates, older clients and restart. For a summary, choose **View code and tests** in the Workshop.
 
 ### Verify the evidence offline
 
-From the repository root with Python 3 and the `cryptography` package installed, run the following command. It reads only local files.
+Run this local check from the repository root with Python 3 and `cryptography` installed.
 
 ```sh
 python3 tools/engineering-workspace/source_review.py verify \
@@ -27,17 +27,19 @@ python3 tools/engineering-workspace/source_review.py verify \
   --patch docs/evidence/publication/source-proof.patch
 ```
 
-The verifier recomputes the confirmed brief, plan, contract and patch digests, checks the displayed answers and verifies both recorded Ed25519 decisions against the run, role, candidate commit and test evidence. A second AI agent performed the technical review. The owner approved this exact candidate in chat and delegated the demo signature. One operator controlled both local demo keys. **The signatures demonstrate key possession in a disposable exercise.** Trusted identity enrollment and separate key custody would be required for production. Model usage and timestamps are operator records. The signatures bind an evidence digest. The exported record cannot independently reconstruct all test receipts or authenticate the later smoke result. See [verification limits](REVIEW.md#what-the-evidence-proves).
+The verifier checks the answers and recalculates hashes for the brief, plan, contract and patch. It verifies both Ed25519 decisions against the run, role, commit and test evidence.
+
+A second AI agent performed technical review. The owner approved in chat and delegated signing. One operator held both demo keys. The signatures prove key possession. Production would require verified identities and separate custody. Model use and timing are operator records. See [what the evidence proves](REVIEW.md#what-the-evidence-proves) for limits on reproducing tests and verifying the later smoke result.
 
 ## Try the example without a model
 
-Start the [local Workshop](../README.md#local-workshop), sign in with your new account, and open **Engineering Access**. Choose **View code and tests**. Below the label result, the [two earlier examples](evidence/publication/source-workflow.json) show 17 completed tasks and 34 verified contract checks for password protection, then 14 tasks and 30 compatibility checks for a second requirement. Both reached isolated promotion and passed smoke testing. The first proposal was recorded and the second used a simulated model response. The worker, builds, database and verification were real. Both examples used simulated review decisions.
+Sign in to the [local Workshop](../README.md#local-workshop). Under **Engineering Access → View code and tests**, the [earlier examples](evidence/publication/source-workflow.json) show a saved password proposal (17 tasks, 34 checks) and a simulated model response (14 tasks, 30 checks). Both used a real worker, database and tests with simulated decisions. Both passed smoke testing after isolated promotion.
 
 1. Select **Try password protection**. The recorded request is “Add password-protected short links.” Never enter an actual password.
-2. Answer the four questions about coverage, visibility, unlocking and limits. No option is selected in advance. To follow the tested example, choose optional protection for new links, hidden metadata, one redirect per unlock and five attempts per minute with 12–128 characters. Different choices pause for a matching contract.
-3. Read the interpreted request and acceptance checks. **Confirm and load recorded plan** loads a saved Codex proposal. It does not contact a model. Inspect the six tasks and their file ownership. Hashing and migration can start independently. The access layer waits for both.
-4. With a trusted worker, open **Inspect execution and review gates**. Review the bound patch and contract results. The technical decision, owner decision and isolated promotion are separate simulations. The target is a disposable Git repository. The public shortener stays unchanged. Without a worker, the screen stops at a plan.
-5. Choose **Change this scope** to reopen the questions. This retires the old submission and creates a linked revision. A superseded brief cannot be approved or promoted through the workspace. A completed isolated promotion remains a historical fact.
+2. To follow the tested plan, choose optional protection for new links, hidden metadata, one redirect per unlock and five attempts per minute with 12–128 characters. The four answers start blank. Other choices pause until a matching contract is available.
+3. Review the request and checks. **Confirm and load recorded plan** opens six saved tasks without a model call. Hashing and migration can start together. The access layer needs both.
+4. With a trusted worker, choose **Inspect execution and review gates**. Check the patch and results. The technical decision, owner decision and isolated promotion are simulations. Without a worker, the exercise ends at the plan.
+5. **Change this scope** reopens the questions and links a new revision. The old submission stays in the history and can no longer be approved or promoted. Completed promotions remain on record.
 
 For an example of replanning **within one persisted run**, choose **Compare two versions**. Add expiration after reviewing destination policy. The recorded run retains work, adds a task and rejects the old approval.
 
@@ -45,7 +47,9 @@ For an example of replanning **within one persisted run**, choose **Compare two 
 
 For fresh local generation, complete the [operator setup](#operator-setup) first. Choose **Plan a code change** with a synthetic request in the main field. The starting point is the stage 1 Java shortener. The adapter sends the request, prior answers and a source inventory to an operator-configured local model. The requester sees any follow-up questions before implementation. Each answer set updates the revision. Review the proposed scope and measurable criteria before **Confirm and generate with local AI** sends the confirmed brief and bounded project files for generation.
 
-The adapter accepts full file text and task dependencies. It rejects overlapping ownership, missing dependencies, cycles, path escapes, build changes, existing test modifications, missing tests and missing API documentation. It computes the patch itself. The workflow checks the brief, plan and task digests, records the graph in PostgreSQL, integrates the patches and invokes the trusted verifier. Generated code is untrusted. Only the isolated verifier builds and runs the candidate.
+The adapter builds a patch from complete files and task dependencies. It rejects overlapping work, missing or circular dependencies, changes outside allowed paths, build or existing test edits, and missing tests or API documentation.
+
+The workflow checks the brief, plan and task hashes, saves dependencies in PostgreSQL and integrates the changes. Only the isolated verifier builds and runs proposed code.
 
 - The [password profile](../scenarios/protected-links/requirement.md) adds independent checks for protected reads, unlock, bounds, storage, attempt limits and restart.
 - The [general profile](../scenarios/source-change/requirement.md) checks backward compatibility, migration, restart and the existing API. Generated feature tests run with the module. A reviewer must establish that the tests actually cover the new behavior. A new trusted acceptance profile is needed for independent verification of a different feature.
@@ -53,7 +57,7 @@ The adapter accepts full file text and task dependencies. It rejects overlapping
 
 ## Ask a requester directly from a terminal
 
-This is the interactive form of the operator adapter used for the label run. The recorded exercise used the separate commands `interpret`, `answer`, `select-contract` and `confirm` with the same journal. The guided prompt wraps those steps. Use a private directory outside the repository and a Codex CLI already signed in through ChatGPT. Each turn uses the operator’s allowance. Enter only synthetic requirements and answers.
+The guided prompt combines `interpret`, `answer`, `select-contract` and `confirm` in one journal. Use a private folder outside the repository and a Codex CLI signed in through ChatGPT. Each turn uses the operator’s allowance. Enter synthetic data only.
 
 ```sh
 umask 077
@@ -68,7 +72,7 @@ python3 tools/engineering-workspace/source_agent.py guided "$review_dir/candidat
 
 ### Worker and review protocol
 
-For a dedicated demo worker with the launcher, restricted database and built workflow JAR already installed, use the procedure below. These steps describe the protocol between the operator and worker. Reading and verifying the published evidence requires no worker.
+These steps need a dedicated worker with the trusted launcher, restricted database and built workflow JAR. You can verify the published records without a worker.
 
 - Each demo reviewer generates an Ed25519 pair with `python3 tools/engineering-workspace/source_review.py keygen --key PRIVATE_FILE` in a private directory outside the checkout. Pass only the printed public hex keys to the coordinator. Keep all signing keys and model credentials away from the execution environment.
 - On the unprivileged worker, create a new owner-only directory outside the checkout. Put `candidate.json` and `reviewers.json` in it. The latter maps `technical` and `owner` to two distinct public keys. Use the dedicated loopback PostgreSQL instance and restricted workflow role. This source edition omits the trusted launcher installation. Run `python3 tools/engineering-workspace/source_worker.py EXCHANGE PRIVATE_WORKFLOW_HOME`. The worker revalidates the baseline and plan and requests isolated verification. The CLI needs a new directory per run.
@@ -102,4 +106,4 @@ python3 -B tools/engineering-workspace/test_source_engine.py
 TEST_SOURCE_GENERIC=1 python3 -B tools/engineering-workspace/test_source_engine.py
 ```
 
-The first test uses the recorded password proposal. The second supplies a synthetic model response for an unrelated request about declining a destination host. Both use the actual worker. Neither measures live inference quality or constitutes a production authorization.
+The first test uses the saved password proposal. The second uses a simulated model response to a request to block a destination host. Both exercise the real worker. Neither measures model quality or grants production approval.
