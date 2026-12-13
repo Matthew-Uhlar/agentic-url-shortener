@@ -13,7 +13,10 @@ RUN python3 -B scenarios/analytics-v2/build.py policy-and-expiry /build \
     && mvn -B --no-transfer-progress -f /build/shortener/pom.xml -DskipTests package
 
 FROM eclipse-temurin:21-jre-jammy
-RUN apt-get update && apt-get install -y --no-install-recommends curl \
+# Refresh runtime packages even when the base tag still contains an older glibc.
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends curl libc-bin libc6 locales \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge 2.35-0ubuntu3.19 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /service
 COPY --from=build /build/shortener/target/shortener-0.1.0-SNAPSHOT.jar app.jar
