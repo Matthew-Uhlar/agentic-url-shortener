@@ -1,5 +1,7 @@
 # Spring click analytics v2
 
+This exercise checks the [Spring service](../../docs/shortener/API-CONTRACT.md) reconstructed from the [recorded development scenarios](../../README.md#three-development-scenarios). It runs locally and leaves the shared Workshop unchanged.
+
 Only a successful `GET` redirect adds a click. A `HEAD` probe returns the same
 redirect headers and leaves the count unchanged. A referrer with an IPv4 or IPv6
 host still counts as a visit, with a null host. Hostnames can still identify people
@@ -7,15 +9,14 @@ or organizations. Existing records stay intact.
 
 ## Verify all three variants
 
-From the repository root, run
+Use a dedicated non-root test account. Run the following from the repository root.
 
 ```bash
 bash scenarios/analytics-v2/check.sh
 ```
 
 Use Linux or WSL with Git, Python 3, JDK 21, Maven and PostgreSQL server and client
-tools. Maven needs its dependencies locally or access to download them. Add `-o`
-to use a populated local cache. Each variant gets a temporary local database.
+tools. Maven needs its dependencies locally or access to download them. Use `bash scenarios/analytics-v2/check.sh -o` with a populated local cache. Each variant gets a temporary local database.
 The script ignores existing application and workflow database URLs.
 
 The [tests](analytics.patch) wait for the asynchronous writer, compare the API

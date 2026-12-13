@@ -1,6 +1,8 @@
 # From a request to a tested source change
 
-Start the [local Workshop](../README.md#local-workshop) with a fresh account and open **Engineering Access**. This edition includes recorded workflow results and a local source planner. Running the worker requires a separate trusted Linux environment. This distribution omits the launcher installation.
+For the latest website demonstration, [download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v1/Agentic-URL-Shortener-Reviewer.zip) and open `Evidence/Review.html` → **Live workflow**. The model asked four questions about validating a URL before link creation. The owner signed the tested revision in the browser. The operator promoted it to disposable Git storage at the owner’s direction. The live API stayed unchanged.
+
+This walkthrough covers the earlier label change and the local planning exercises. The [connected workflow](SOURCE-DESK.md) explains how a separate operator and worker participate in browser review. Return to the [project overview](../README.md) for the guide, release notes and checksums.
 
 ## Start with a fresh change
 
@@ -29,7 +31,7 @@ The verifier recomputes the confirmed brief, plan, contract and patch digests, c
 
 ## Try the example without a model
 
-Below the label result, the [two earlier examples](evidence/publication/source-workflow.json) show 17 completed tasks and 34 verified contract checks for password protection, then 14 tasks and 30 compatibility checks for a second requirement. Both reached isolated promotion and passed smoke testing. The first proposal was recorded and the second used a simulated model response. The worker, builds, database and verification were real.
+Start the [local Workshop](../README.md#local-workshop), sign in with your new account, and open **Engineering Access**. Choose **See source verification**. Below the label result, the [two earlier examples](evidence/publication/source-workflow.json) show 17 completed tasks and 34 verified contract checks for password protection, then 14 tasks and 30 compatibility checks for a second requirement. Both reached isolated promotion and passed smoke testing. The first proposal was recorded and the second used a simulated model response. The worker, builds, database and verification were real. Both examples used simulated review decisions.
 
 1. Select **Try password protection**. The recorded request is “Add password-protected short links.” Never enter an actual password.
 2. Answer the four questions about coverage, visibility, unlocking and limits. No option is selected in advance. To follow the tested example, choose optional protection for new links, hidden metadata, one redirect per unlock and five attempts per minute with 12–128 characters. Different choices pause for a matching contract.
@@ -41,7 +43,7 @@ For an example of replanning **within one persisted run**, choose **Explore two 
 
 ## Enter a different requirement
 
-Choose **Plan a code change** with a synthetic request in the main field. The starting point is the stage 1 Java shortener. The adapter sends the request, prior answers and a source inventory to an operator-configured local model. The requester sees any follow-up questions before implementation. Each answer set updates the revision. Review the proposed scope and measurable criteria before **Confirm and generate with local AI** sends the confirmed brief and bounded project files for generation.
+For fresh local generation, complete the [operator setup](#operator-setup) first. Choose **Plan a code change** with a synthetic request in the main field. The starting point is the stage 1 Java shortener. The adapter sends the request, prior answers and a source inventory to an operator-configured local model. The requester sees any follow-up questions before implementation. Each answer set updates the revision. Review the proposed scope and measurable criteria before **Confirm and generate with local AI** sends the confirmed brief and bounded project files for generation.
 
 The adapter accepts full file text and task dependencies. It rejects overlapping ownership, missing dependencies, cycles, path escapes, build changes, existing test modifications, missing tests and missing API documentation. It computes the patch itself. The workflow checks the brief, plan and task digests, records the graph in PostgreSQL, integrates the patches and invokes the trusted verifier. Generated code is untrusted. Only the isolated verifier builds and runs the candidate.
 
@@ -69,7 +71,7 @@ python3 tools/engineering-workspace/source_agent.py guided "$review_dir/candidat
 For a dedicated demo worker with the launcher, restricted database and built workflow JAR already installed, use the procedure below. These steps describe the protocol between the operator and worker. Reading and verifying the published evidence requires no worker.
 
 - Each demo reviewer generates an Ed25519 pair with `python3 tools/engineering-workspace/source_review.py keygen --key PRIVATE_FILE` in a private directory outside the checkout. Pass only the printed public hex keys to the coordinator. Keep all signing keys and model credentials away from the execution environment.
-- On the unprivileged worker, create an empty private exchange directory containing `candidate.json` and `reviewers.json`. The latter maps `technical` and `owner` to two distinct public keys. Supply the restricted database environment described in the worker setup. Run `python3 tools/engineering-workspace/source_worker.py EXCHANGE PRIVATE_WORKFLOW_HOME`. The worker revalidates the baseline and plan and requests isolated verification. The CLI needs a new directory per run.
+- On the unprivileged worker, create a new owner-only directory outside the checkout. Put `candidate.json` and `reviewers.json` in it. The latter maps `technical` and `owner` to two distinct public keys. Use the dedicated loopback PostgreSQL instance and restricted workflow role. This source edition omits the trusted launcher installation. Run `python3 tools/engineering-workspace/source_worker.py EXCHANGE PRIVATE_WORKFLOW_HOME`. The worker revalidates the baseline and plan and requests isolated verification. The CLI needs a new directory per run.
 - At each pause, return the current `record.json` and `candidate.patch` to the appropriate reviewer. Read the test results and compare all changes with the confirmed scope. On a separate reviewer machine, run `python3 tools/engineering-workspace/source_review.py sign --key PRIVATE_FILE --record record.json --patch candidate.patch --role technical --decision approve --evidence FULL_EVIDENCE_SHA256`. Use `reject` to decline. The owner uses the updated record and `--role owner` after technical approval.
 - Deliver each decision atomically as `technical.json` or `owner.json` with string fields `decision` and `signature`. The worker exercises invalid signatures and stale evidence before submitting each actual decision. Rejection or a timeout stops the exercise. No decision is inferred.
 - Only after both approvals, inspect the latest record and deliver `promote.json` with `run` from `trace.run` and `evidenceSha256` from `trace.binding`. Promotion and smoke testing target a disposable Git repository. Recheck the final record and patch with the offline verifier. The record contains the request and answers. Review every field before sharing.
@@ -82,7 +84,7 @@ Source journals are private to the signed-in session. Sign-out ends browser acce
 
 ## Reproduce the checks
 
-Run the authenticated intake tests with the workspace dependencies installed.
+Run the authenticated intake tests with the [Workshop dependencies](../README.md#local-workshop) installed. Install `cryptography` separately to include the signature checks. The Maven command needs a disposable PostgreSQL instance and a populated cache or permission to download dependencies.
 
 ```sh
 python3 -B tools/engineering-workspace/test_source_agent.py

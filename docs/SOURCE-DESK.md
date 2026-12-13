@@ -1,20 +1,24 @@
 # Review a connected source change
 
-For a quick review, [verify the recorded label change](../README.md#verify-the-signed-result). It needs no operator connection or model access. The [browser test record](evidence/publication/desk-proof.json) shows a separate completed rehearsal with that same patch. A real browser and worker ran with synthetic decisions. Only the original run used human authorization. The optional workflow below is for an attended run.
+**Watch the completed website run.** [Download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v1/Agentic-URL-Shortener-Reviewer.zip), extract it and open `Evidence/Review.html` → **Live workflow**. You can inspect the URL-validation request, four clarifications, exact patch and approval without a live session. The owner signed the tested revision in the browser. The operator promoted it to disposable Git at the owner’s direction. The shared shortener stayed unchanged.
+
+**Compare the earlier label runs.** [Verify both records locally](../README.md#verify-the-signed-result). The [original run](evidence/publication/source-proof.json) used fresh model output and an owner-authorized signature delegated in chat. The [browser rehearsal](evidence/publication/desk-proof.json) used the saved proposal and two synthetic decisions. Each run had its own verification and promotion.
 
 | Mode | Input | What runs now |
 | --- | --- | --- |
-| Evidence viewer | [Recorded result](evidence/publication/source-proof.json) | Read the earlier run and check its signatures locally. |
-| Connected rehearsal | [Saved proposal](../scenarios/labeled-links/example/response.json) | Confirm the original answers. A worker repeats the build, independent checks and reviews using new demo keys. No inference call. |
+| Evidence viewer | Saved records | Inspect the recorded checks and decisions. Verification uses the [local commands](../README.md#verify-the-signed-result). |
+| Connected rehearsal | [Saved label proposal](../scenarios/labeled-links/example/response.json) | Confirm the original answers. The worker repeats the build and independent checks. Both review roles decide again. No model call is made. |
 | Connected generation | A synthetic request and your answers | The operator authorizes model calls for interpretation and generation. You confirm the brief before generation. The same isolated verification and review steps follow. |
 
 ## Browser walkthrough
 
-1. In **Engineering Access**, enter a requirement and select **Open connected workflow**. Only an administrator sees this control on a gateway explicitly started with the connection enabled. Check the operator status and the selected checks before sending the request.
+These steps require a configured gateway, an administrator and an available operator. For setup, see [operator prerequisites](#operator-prerequisites).
+
+1. In **Engineering Access**, select **Open connected workflow**. Check the operator status and mode before sending anything. For a fresh request, enter the requirement in the main field, choose the applicable acceptance checks and select **Send requirement to operator**.
 2. For a rehearsal, choose **Use the link label example** and **Start recorded rehearsal**. Select **Fill recorded answers**, inspect each answer and submit them. Fresh generation allows other answers and follow-up questions. Keep personal information and secrets out of all requests and answers.
 3. Review the scope, criteria and independent checks. Confirm only if they reflect your intent. General compatibility tests cannot establish every new business rule. The label and password profiles add dedicated checks. Stop the run if the coverage is insufficient.
 4. Inspect the task dependencies, exact patch, test totals and review details. After the technical reviewer signs, the browser verifies the technical decision and evidence against the confirmed brief. Review the patch and choose a signed approval or rejection.
-5. Only after both approvals, **Promote isolated change** applies this revision to a disposable Git target and runs a smoke test. The running shortener stays unchanged. Download the record and patch, inspect them for sensitive data and [verify the signatures](../README.md#verify-the-signed-result) with the downloaded paths.
+5. Only after both approvals, **Promote isolated change** applies this revision to a disposable Git target and runs a smoke test. The running shortener stays unchanged. Download the record and patch, inspect them for sensitive data and [verify the signatures](../README.md#verify-the-signed-result) using the downloaded `record.json` and `candidate.patch` as the `--record` and `--patch` inputs to `source_review.py verify`.
 
 Keep the original tab open and signed in. Its private Ed25519 key is non-extractable and remains in memory. Closing or refreshing the tab loses it. Stop and ask the operator for another connection if a new key is needed. Each connection handles one run. Stopping prevents further handoffs. A model call, build or check already dispatched can finish.
 

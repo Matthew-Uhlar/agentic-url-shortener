@@ -1,47 +1,67 @@
 # Agentic URL Shortener
 
-Build a short link, propose a rule in plain English and check the result on the same form. The local Workshop handles a bounded set of rules. A separate PostgreSQL workflow builds and verifies source changes, records dependencies, gates releases and exercises recovery. Use synthetic requests and a fresh local database. The recorded walkthrough needs no model key.
+**[Download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v1/Agentic-URL-Shortener-Reviewer.zip)** · [Read the four-page PDF guide](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v1/Agentic-URL-Shortener-Guide.pdf) · [Release notes and SHA-256](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/tag/reviewer-v1)
+
+**Five-minute review**
+
+Extract the ZIP and open `START HERE.pdf`. Then open `Evidence/Review.html` and choose **Live workflow**. The walkthrough works offline without a login, installation or model call.
+
+The Workshop lets you create short links and change rules in plain English. For source changes, a Java service tracks dependencies, tests and decisions in PostgreSQL. An isolated worker builds the candidate and promotes approved revisions to disposable Git.
+
+[Inspect the change](#inspect-a-fresh-ai-generated-change) · [Compare scenarios](#three-development-scenarios) · [Run locally](#pick-a-starting-point)
 
 **Development history is available on request.** I can provide access to the original private repository for reviewers who want to inspect the development history, pull requests and technical reviews.
 
 ## Inspect a fresh AI-generated change
 
-**“Let creators attach a short label to a link.”** The model asked four questions before generating code. At the requester’s direction, the operator answered on their behalf, covering creation, visibility, validation and compatibility. Inspect the [request, answers and run record](docs/evidence/publication/source-proof.json), the [generated patch](docs/evidence/publication/source-proof.patch) and the [independent acceptance criteria](scenarios/labeled-links/requirement.md).
+> Let me check whether a destination URL is acceptable before creating a short link.
 
-The PostgreSQL workflow completed 15 tasks and passed 35 independent checks. A second AI agent reviewed the patch and the owner approved the tested revision. The workflow rejected invalid signatures and stale evidence, accepted two signed decisions and promoted the change in a disposable Git repository. **The smoke test passed.** The signatures verify possession of demo keys. They do not establish production identities or authorize a live release. The operator recorded the model calls separately from the worker’s contract checks.
+The website connected the requester to an operator running Codex. The model asked four questions. The operator supplied the answers on the requester’s behalf. Six criteria were confirmed before generation. The patch adds `POST /api/links/validate` to the sample Java service. A valid destination returns `204` without creating a link.
+
+The worker passed 30 compatibility checks and 166 module tests. A separate rerun of the same candidate passed 173 module tests, including seven independent acceptance tests. The owner signed the reviewed revision in the browser and directed the operator to promote it. All 14 tasks finished, including the smoke test. **The shared website’s API stayed unchanged.**
 
 ### Verify the signed result
 
-From the repository root, run the following in a Python 3.13 environment with the `cryptography` package installed. Verification is local and needs no signing key, model request or database.
+The ZIP contains the signed run, patch and two unsigned test summaries under `Engineering/docs/evidence/live/`. From the extracted ZIP root, use Python 3 to check the files and JDK 21 to verify both signatures.
 
 ```bash
-python3 -B tools/engineering-workspace/source_review.py verify \
-  --record docs/evidence/publication/source-proof.json \
-  --patch docs/evidence/publication/source-proof.patch
+python3 Engineering/tools/check_submission.py
+java Engineering/tools/VerifyLiveReview.java
 ```
 
-To [try a new request in the terminal](docs/SOURCE-WORKFLOW.md#ask-a-requester-directly-from-a-terminal), use an authenticated Codex CLI. Each turn sends the request or project context to the model and uses the signed-in account’s allowance.
+<details>
+<summary>Verify the two earlier label runs from source</summary>
+
+From the repository root, use Python 3.13 with the `cryptography` package installed. No model, database or signing key is required.
+
+```bash
+(for record in source-proof desk-proof; do
+  python3 -B tools/engineering-workspace/source_review.py verify \
+    --record "docs/evidence/publication/$record.json" \
+    --patch docs/evidence/publication/source-proof.patch || exit 1
+done)
+```
+
+</details>
 
 ## Compare the two completed runs
 
-| Evidence | Generation | Owner decision |
+Two earlier runs addressed **“Let creators attach a short label to a link.”** Both used the [same patch](docs/evidence/publication/source-proof.patch), completed 15 tasks and passed 35 checks. Each had a separate isolated promotion and smoke test.
+
+| Label run | How the code was produced | Who approved it |
 | --- | --- | --- |
-| [Original label change](docs/evidence/publication/source-proof.json) | A signed-in model generated a fresh implementation after clarification. | The owner authorized the disposable promotion in chat. The operator used both demo keys on one machine. |
-| [Connected browser rehearsal](docs/evidence/publication/desk-proof.json) | The browser used the saved answers and proposal. A separate worker retested the [same patch](docs/evidence/publication/source-proof.patch). | An automated browser exercised the owner controls with a temporary key. Both review decisions were synthetic. No new human approval or model call occurred. |
+| [Original generation](docs/evidence/publication/source-proof.json) | Codex asked four questions. The operator answered under delegation and generated a new proposal. | A second AI agent reviewed the patch. The owner approved in chat and delegated the signature. One operator held both demo keys. |
+| [Browser rehearsal](docs/evidence/publication/desk-proof.json) | The worker retested the [saved proposal](scenarios/labeled-links/example/response.json) without calling a model. | A test process and an automated browser supplied synthetic decisions. |
 
-To verify the second run, substitute `docs/evidence/publication/desk-proof.json` for the record path in the command above. Keep the same patch path.
-
-With the [optional operator connection](docs/SOURCE-DESK.md), an administrator can answer questions in the browser, confirm the brief, inspect the independently tested patch and sign the owner decision. Promotion is a separate step. The gateway accepts no generated code for execution.
-
-This mode is off by default. It requires an operator and a separately provisioned trusted Linux worker. A rehearsal uses the [saved label proposal](scenarios/labeled-links/example/response.json) and repeats the checks and reviews. Fresh generation requires operator consent and uses the operator’s Codex allowance.
+The signatures bind each decision to the tested revision. They establish possession of the demo keys. Production use would also need independently verified identities.
 
 ## Follow a source change
 
-Start the [local Workshop](#local-workshop). In **Engineering Access**, choose **See source verification** to see the label change and two earlier runs, or **Try password protection** to answer the open questions yourself. Confirm the interpreted request to inspect six dependent tasks. Choose **Explore two revisions** to see how a scope change invalidated a prior approval.
+Start the [local Workshop](#local-workshop) and open **Engineering Access**.
 
-The [source walkthrough](docs/SOURCE-WORKFLOW.md) identifies exactly which steps ran, how the proposals were produced and where simulation was used. Both [earlier runs](docs/evidence/publication/source-workflow.json) used a real PostgreSQL workflow, simulated technical and owner decisions, and isolated Git targets. The password run used a saved proposal. The host restriction used a simulated model response.
-
-The Workshop can ask a separately provisioned local model to interpret and generate a change. Without a model, guided questions and recorded examples remain available. Full service verification and isolated promotion require a separate trusted worker. The [graph exercises](#run-the-graph) run independently of that worker.
+- **See source verification** shows the original label result and [two earlier examples](docs/evidence/publication/source-workflow.json). The password example used saved code. The host restriction used a simulated model response. Both used simulated reviews.
+- **Try password protection** asks four questions before loading a plan with six dependent tasks. **Explore two revisions** shows why a scope change invalidates a prior approval.
+- For a fresh request, see the [local model and terminal walkthrough](docs/SOURCE-WORKFLOW.md) or the [connected browser workflow](docs/SOURCE-DESK.md). The connection is off by default. An attended run requires an operator and a separately provisioned trusted worker. Fresh Codex calls require operator consent and use the signed-in account’s allowance.
 
 ## Pick a starting point
 
@@ -66,7 +86,7 @@ python tools/engineering-workspace/server.py init --single-account --home "$HOME
 python tools/engineering-workspace/server.py serve --home "$HOME/.url-demo-data"
 ```
 
-Choose a local username and password. Open [the loopback server](http://127.0.0.1:8765/). Sign in, choose **Engineering Access** and submit **Limit each short link to 2 clicks.** Inspect the plan, choose **Approve & run** and confirm the shared effect. Shorten `https://example.org/guide` and visit the new link three times. Check redirect and HEAD requests consume no visits. Stop the server with Ctrl+C.
+Choose a local username and password. Open the local address printed by the server. Sign in, choose **Engineering Access** and submit **Limit each short link to 2 clicks.** Inspect the plan, choose **Approve & run** and confirm the shared effect. Shorten a synthetic HTTPS destination and visit the new link three times. Two visits redirect. The third returns 410. The **Check redirect** action and `HEAD` requests consume no visits. Stop the server with Ctrl+C.
 
 A passing replacement changes new links. **Restore launch state** is broader. It clears existing click limits, resumes paused links and disables pause controls. Existing deadlines and accumulated counts stay in place. New links return to 60 minutes and 1,024 slots. A restart clears in-memory links and counters. Use synthetic addresses only.
 
@@ -97,4 +117,4 @@ These scenario inputs are recorded, authored examples. The original analytics co
 
 This repository is a reviewed source snapshot. The original project evolved from a simple link validator into a Workshop and a durable workflow with explicit decisions.
 
-I chose the scope, user experience and release controls. Codex and Claude contributed implementation, tests, documentation and code reviews. This edition omits internal handoffs, deployment automation, credentials and hosted inference. Its database uses a pseudonymous initial owner. Use a fresh database for this edition.
+I chose the scope, user experience and release controls. Codex and Claude contributed implementation, tests, documentation and code reviews. The source edition omits deployment automation, credentials and the hosted model service. Its database uses a pseudonymous initial owner. Use a fresh database for this edition.
