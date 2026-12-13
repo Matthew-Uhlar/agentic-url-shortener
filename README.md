@@ -1,6 +1,6 @@
 # Agentic URL Shortener
 
-**[Download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v2/Agentic-URL-Shortener-Reviewer.zip)** · [Four-page guide](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v2/Agentic-URL-Shortener-Guide.pdf) · [Release and checksums](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/tag/reviewer-v2)
+**[Download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/latest/download/Agentic-URL-Shortener-Reviewer.zip)** · [Four-page guide](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/latest/download/Agentic-URL-Shortener-Guide.pdf) · [Release and checksums](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/latest)
 
 The Workshop lets people create short links and describe changes in plain English. When a change needs code, an operator connects the model to an isolated engineering workflow. The owner reviews the tested revision before it can be promoted.
 
@@ -13,6 +13,27 @@ The Workshop lets people create short links and describe changes in plain Englis
 [Architecture and evidence](docs/REVIEW.md) · [API contract](docs/shortener/API-CONTRACT.md) · [Three scenarios](#three-development-scenarios)
 
 **Development history is available on request.** I can provide access to the original private repository for reviewers who want to see the pull requests and technical reviews.
+
+## Try it yourself
+
+| Goal | First step |
+| --- | --- |
+| Run the current Spring API | [Start locally](spring-demo/README.md) with `python3 -B spring-demo/run.py` on a prepared Linux or WSL machine, or use Docker Compose. |
+| Understand a test result | In the [Workshop](#local-workshop), open **Tests → Rule checks → Run checks**. Expand a group for expected and actual results. |
+| Follow a requirement that changed | [Compare two versions of a hostname preview](evidence/revision-demo/README.md). See what was retired and what was retested. |
+| Review quality checks | [Local checks and manual CI](review-ci/README.md) cover Python, Java, PostgreSQL, Spring scenarios and security checks. |
+| Inspect reliability | [Three short local samples](spring-demo/measurements.json) include redirects, exact click counts and an application restart. |
+
+The Spring API and Workshop run separately. The Spring launcher builds the corrected analytics example. The Workshop demonstrates planning, testing and review. The generated examples below went to isolated workspaces. They do not add endpoints to either running service.
+
+### How to read the Tests screen
+
+For a quick local example with only **Bash and JDK 21**, run `bash web/run.sh` from the repository root. Open the printed address and choose **Tests**. The standalone tool remembers links created in the same tab. Stop it with Ctrl+C. Use the [Workshop](#local-workshop) for signed-in links, comparisons between runs and requirement changes.
+
+- **Rule checks** runs 25 examples against a separate shortener. Edit the rules and compare which checks ran again. Search results or show only failures.
+- **Test your URLs** checks addresses and their expected results. After creating a link while signed in, choose **Add to Tests**. A working redirect can still point to a domain outside the test rule.
+- **All results** brings the sample checks and your own URLs together. **Run history** compares the last six rule runs.
+- **Engineering Access** shows tests for a proposed change. Only an explicit decision can change the active rule.
 
 ## Inspect a fresh AI-generated change
 
@@ -35,7 +56,15 @@ java Engineering/tools/VerifyLiveReview.java
 
 The signatures bind the decisions to the same plan, patch, candidate and evidence digest. Both test summaries are unsigned. These commands check the saved evidence without rerunning the build. See [what the evidence proves](docs/REVIEW.md#what-the-evidence-proves).
 
-## Compare the two completed runs
+## What happens if the requirement changes?
+
+In a [separate local exercise](evidence/revision-demo/README.md), a user first wanted to see the destination hostname. After technical review they also wanted an HTTPS indicator. The worker retired the first run. The system asked five more questions. The new brief references the earlier run and requires fresh decisions. The revised patch passed 30 compatibility checks and 154 module tests. A second verification passed 163 module tests, including nine independent cases.
+
+After reviewing the revised test results, the owner authorized a demo signature and promotion of this exact version. All 14 tasks completed, including the smoke test in disposable Git. Run `python3 evidence/revision-demo/check.py` from source to verify the recorded links. Install `cryptography` to check the signatures too.
+
+We also sent the first confirmed prompt twice. Both outputs passed 30 compatibility checks and touched the same three files. Their patches differed. This two-sample comparison cannot estimate model reliability.
+
+## Compare the earlier label runs
 
 Two earlier runs added an optional label to a link. They used the [same patch](docs/evidence/publication/source-proof.patch). Each recorded 15 completed tasks, 35 passing checks and a successful smoke test.
 
@@ -48,7 +77,7 @@ Two earlier runs added an optional label to a link. They used the [same patch](d
 
 ## Follow a source change
 
-In the [local Workshop](#local-workshop), choose **Engineering Access**. **See source verification** shows saved results. **Try password protection** asks questions and loads a recorded plan. **Explore two revisions** explains why an earlier approval expires.
+In the [local Workshop](#local-workshop), choose **Engineering Access**. **View code and tests** shows saved results. **Try password protection** asks questions and loads a recorded plan. **Compare two versions** explains why an earlier approval expires.
 
 For new code, see the [operator workflow](docs/SOURCE-WORKFLOW.md) and [browser guide](docs/SOURCE-DESK.md). A fresh end-to-end run needs a configured operator, an isolated worker and new approvals. The public source omits the trusted launcher installation. The two local exercises below run without that deployment.
 
@@ -111,4 +140,4 @@ These scenario inputs are recorded, authored examples. The original analytics co
 
 This repository is a reviewed source snapshot. The original project evolved from a simple link validator into a Workshop and a durable workflow with explicit decisions.
 
-I chose the scope, user experience and release controls. Codex and Claude contributed implementation, tests, documentation and code reviews. The source edition omits deployment automation, credentials and the hosted model service. Its database uses a pseudonymous initial owner. Use a fresh database for this edition.
+I chose the scope, user experience and release controls. Codex and Claude contributed implementation, tests, documentation and code reviews. The public edition includes a local stack and manual CI. It omits hosted deployment access, credentials and the trusted model service. Its database uses a pseudonymous initial owner. Use a fresh database for this edition.

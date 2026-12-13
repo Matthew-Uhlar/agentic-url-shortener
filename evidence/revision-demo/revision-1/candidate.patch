@@ -1,0 +1,247 @@
+diff --git a/docs/shortener/README.md b/docs/shortener/README.md
+--- a/docs/shortener/README.md
++++ b/docs/shortener/README.md
+@@ -4,8 +4,9 @@
+ redirects to the original URL. Java 21, Spring Boot 4.1.3 (Spring MVC), PostgreSQL 16, Flyway
+ and plain JDBC (`JdbcClient`).
+ 
+-The HTTP contract (paths, status codes, error codes, body shapes) is specified in
+-[API-CONTRACT.md](API-CONTRACT.md). This document covers building, running and the design.
++The stage 1 HTTP contract (paths, status codes, error codes, body shapes) is specified in
++[API-CONTRACT.md](API-CONTRACT.md). This document covers building, running, the design and
++the hostname preview endpoint.
+ 
+ ## Build and test
+ 
+@@ -20,7 +21,8 @@
+ Integration tests read `SHORTENER_DB_URL` / `SHORTENER_DB_USER` / `SHORTENER_DB_PASSWORD`
+ and fall back to the `WORKFLOW_DB_*` variables that `tools/with-postgres.sh` exports. When
+ neither URL is set they are skipped before Spring starts, so a machine without PostgreSQL
+-still gets a clean unit-test run.
++still gets a clean unit-test run. `LinkPreviewControllerTest` exercises the preview API with
++standalone MockMvc and runs without PostgreSQL.
+ 
+ ## Run
+ 
+@@ -56,6 +58,7 @@
+ | Method, path | Purpose |
+ |---|---|
+ | `POST /api/links` | create a link; `201` with `Location: /api/links/{code}` |
++| `POST /api/links/preview` | preview a destination hostname with `200` and no link creation |
+ | `GET /api/links/{code}` | read a link |
+ | `GET /{code}` | `302` redirect with `Cache-Control: no-store` |
+ | `GET /actuator/health` | liveness including a database check (`503` when the DB is down) |
+@@ -63,6 +66,48 @@
+ Every error is `application/problem+json` (RFC 9457) with `status`, `title`, `detail` and a
+ machine-readable `code`: `invalid_url`, `malformed_request`, `request_too_large` (`413`),
+ `not_found`, `code_space_exhausted` (`503`), `service_unavailable` (`503`, storage down).
++
++### Preview a destination hostname
++
++Anyone can call `POST /api/links/preview` before creating a short link. Send a JSON object
++with the same `url` string used by `POST /api/links`. Extra fields are ignored.
++
++```json
++{"url":"https://Example.org:8443/path?q=s#top"}
++```
++
++A successful request returns HTTP `200` and an `application/json` body containing exactly
++one field.
++
++```json
++{"hostname":"Example.org"}
++```
++
++The hostname is the exact value of Java's `URI.getHost()`. Hostname case and IPv6 brackets
++are preserved. The response excludes the scheme, user information, port, path, query and
++fragment.
++
++| Submitted URL | Returned `hostname` |
++|---|---|
++| `https://Example.org:8443/path?q=s#top` | `Example.org` |
++| `http://user:pass@example.com/` | `example.com` |
++| `https://[2001:db8::1]:8443/path` | `[2001:db8::1]` |
++
++Preview uses the same 2048-character limit and absolute HTTP or HTTPS URL validation as
++creation. It additionally requires a non-null `URI.getHost()` result. For example,
++`https://bad_host.example/` fails preview because Java cannot extract a hostname from that
++authority. Existing creation and redirect behavior remains unchanged.
++
++| HTTP status | Problem code | Cause |
++|---|---|---|
++| `400` | `invalid_url` | Missing, non-string or invalid URL, unsupported scheme such as FTP, or no extractable hostname |
++| `400` | `malformed_request` | Invalid JSON or a body that is not a JSON object |
++| `413` | `request_too_large` | Request body exceeds 16 KiB |
++
++Preview parses the URL locally. It performs no DNS lookup or network request, generates no
++short code and stores no link. It does not log the submitted URL. A successful preview
++confirms only that the hostname can be extracted. It does not establish that the destination
++is reachable or safe.
+ 
+ ## Code layout
+ 
+diff --git a/shortener/src/main/java/dev/shortener/app/web/LinkPreviewController.java b/shortener/src/main/java/dev/shortener/app/web/LinkPreviewController.java
+new file mode 100644
+--- /dev/null
++++ b/shortener/src/main/java/dev/shortener/app/web/LinkPreviewController.java
+@@ -0,0 +1,41 @@
++package dev.shortener.app.web;
++
++import java.io.IOException;
++
++import jakarta.servlet.http.HttpServletRequest;
++
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++import tools.jackson.databind.JsonNode;
++
++import dev.shortener.app.link.DestinationUrlValidator;
++import dev.shortener.app.link.InvalidUrlException;
++
++/** Previews a destination hostname using only syntactic URL validation. */
++@RestController
++public class LinkPreviewController {
++
++    private final JsonBodyReader bodyReader;
++    private final DestinationUrlValidator urlValidator;
++
++    public LinkPreviewController(JsonBodyReader bodyReader, DestinationUrlValidator urlValidator) {
++        this.bodyReader = bodyReader;
++        this.urlValidator = urlValidator;
++    }
++
++    @PostMapping("/api/links/preview")
++    public PreviewResponse preview(HttpServletRequest request) throws IOException {
++        JsonNode value = bodyReader.readObject(request).get("url");
++        String url = value != null && value.isString() ? value.stringValue() : null;
++        String hostname = urlValidator.validate(url).getHost();
++        // Creation accepts some raw authorities for which URI cannot extract a hostname.
++        if (hostname == null) {
++            throw new InvalidUrlException("url must have a valid hostname");
++        }
++        return new PreviewResponse(hostname);
++    }
++
++    public record PreviewResponse(String hostname) {
++    }
++}
+diff --git a/shortener/src/test/java/dev/shortener/app/web/LinkPreviewControllerTest.java b/shortener/src/test/java/dev/shortener/app/web/LinkPreviewControllerTest.java
+new file mode 100644
+--- /dev/null
++++ b/shortener/src/test/java/dev/shortener/app/web/LinkPreviewControllerTest.java
+@@ -0,0 +1,114 @@
++package dev.shortener.app.web;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import java.util.Map;
++
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.CsvSource;
++import org.junit.jupiter.params.provider.ValueSource;
++import org.springframework.http.MediaType;
++import org.springframework.test.json.JsonCompareMode;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.ResultActions;
++import org.springframework.test.web.servlet.setup.MockMvcBuilders;
++
++import tools.jackson.databind.json.JsonMapper;
++
++import dev.shortener.app.link.DestinationUrlValidator;
++
++class LinkPreviewControllerTest {
++
++    private final JsonMapper json = JsonMapper.builder().build();
++    private final DestinationUrlValidator validator = new DestinationUrlValidator();
++    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
++            new LinkPreviewController(new JsonBodyReader(json), validator))
++            .setControllerAdvice(new ProblemResponses())
++            .build();
++
++    @ParameterizedTest
++    @CsvSource({
++        "https://Example.org:8443/path?q=s#top, Example.org",
++        "http://user:pass@example.com/, example.com",
++        "https://[2001:db8::1]:8443/path, [2001:db8::1]",
++        "http://127.0.0.1:8080/, 127.0.0.1",
++        "HTTPS://MiXeD.Example.invalid/path, MiXeD.Example.invalid"
++    })
++    void returnsOnlyTheOriginalHostname(String url, String hostname) throws Exception {
++        String body = json.writeValueAsString(Map.of("url", url, "note", "ignored"));
++        preview(body)
++                .andExpect(status().isOk())
++                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
++                .andExpect(header().doesNotExist("Location"))
++                .andExpect(content().json(json.writeValueAsString(Map.of("hostname", hostname)),
++                        JsonCompareMode.STRICT));
++    }
++
++    @Test
++    void rejectsNullParsedHostWithoutChangingCreationValidation() throws Exception {
++        String url = "https://bad_host.example/private-path?private-query#private-fragment";
++        assertThat(validator.validate(url).getHost()).isNull();
++        String response = preview(json.writeValueAsString(Map.of("url", url)))
++                .andExpect(status().isBadRequest())
++                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
++                .andExpect(jsonPath("$.code").value("invalid_url"))
++                .andReturn().getResponse().getContentAsString();
++        assertThat(response).doesNotContain("bad_host.example", "private-path", "private-query",
++                "private-fragment");
++    }
++
++    @ParameterizedTest
++    @ValueSource(strings = {
++        "{}", "{\"url\":null}", "{\"url\":42}", "{\"url\":[]}", "{\"url\":\"\"}",
++        "{\"url\":\"ftp://example.com/file\"}", "{\"url\":\"/relative\"}",
++        "{\"url\":\"https:///path\"}", "{\"url\":\"http://exa mple.com/\"}",
++        "{\"url\":\"https://user@:443/\"}", "{\"url\":\"http://example.com:bad/\"}"
++    })
++    void rejectsInvalidDestinations(String body) throws Exception {
++        preview(body)
++                .andExpect(status().isBadRequest())
++                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
++                .andExpect(jsonPath("$.status").value(400))
++                .andExpect(jsonPath("$.code").value("invalid_url"));
++    }
++
++    @Test
++    void observesCreationUrlLengthLimit() throws Exception {
++        String prefix = "https://example.com/";
++        String atLimit = prefix + "a".repeat(DestinationUrlValidator.MAX_LENGTH - prefix.length());
++        preview(json.writeValueAsString(Map.of("url", atLimit)))
++                .andExpect(status().isOk())
++                .andExpect(content().json("{\"hostname\":\"example.com\"}", JsonCompareMode.STRICT));
++        preview(json.writeValueAsString(Map.of("url", atLimit + "a")))
++                .andExpect(status().isBadRequest())
++                .andExpect(jsonPath("$.code").value("invalid_url"));
++    }
++
++    @ParameterizedTest
++    @ValueSource(strings = {"not json", "{", "[]", "null"})
++    void rejectsMalformedBodies(String body) throws Exception {
++        preview(body)
++                .andExpect(status().isBadRequest())
++                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
++                .andExpect(jsonPath("$.code").value("malformed_request"));
++    }
++
++    @Test
++    void rejectsOversizedBodiesBeforeParsing() throws Exception {
++        preview(" ".repeat(JsonBodyReader.MAX_BODY_BYTES + 1))
++                .andExpect(status().isContentTooLarge())
++                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
++                .andExpect(jsonPath("$.code").value("request_too_large"));
++    }
++
++    private ResultActions preview(String body) throws Exception {
++        return mvc.perform(post("/api/links/preview")
++                .contentType(MediaType.APPLICATION_JSON).content(body));
++    }
++}

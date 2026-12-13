@@ -1,0 +1,55 @@
+name: shortener-review
+services:
+  database:
+    image: postgres:16-bookworm
+    entrypoint: ["/bin/bash", "/docker-entrypoint-initdb.d/shortener.sh", "bootstrap"]
+    configs:
+      - source: bootstrap
+        target: /docker-entrypoint-initdb.d/shortener.sh
+    volumes:
+      - key:/run/shortener-key
+    tmpfs:
+      - /var/lib/postgresql/data
+    networks: [private]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shortener", "-d", "shortener"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build:
+      context: ..
+      dockerfile: spring-demo/Dockerfile
+    environment:
+      SHORTENER_DB_URL: jdbc:postgresql://database:5432/shortener
+      SHORTENER_DB_USER: shortener
+      SHORTENER_BASE_URL: http://127.0.0.1:8080
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks: [private, client]
+    volumes:
+      - key:/run/shortener-key:ro
+    depends_on:
+      database:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "2", "http://127.0.0.1:8080/actuator/health"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+
+networks:
+  client: {}
+  private:
+    internal: true
+configs:
+  bootstrap:
+    file: ./postgres.sh
+volumes:
+  key:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=1m

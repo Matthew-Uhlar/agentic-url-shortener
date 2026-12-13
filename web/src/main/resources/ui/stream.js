@@ -200,7 +200,7 @@
     for (const outcome of checks.values()) redirects[Object.hasOwn(redirects, outcome) ? outcome : "pending"]++;
     const failed = redirects.failed;
     const checked = redirects.passed + failed;
-    const messages = [!total ? "Create a short link in the URL Shortener tab to add it here automatically." :
+    const messages = [!total ? (location.pathname==="/rules" ? "Choose Add to Tests after shortening a URL, or paste a link below." : "Create a short link in this tab to add it here automatically.") :
       additional ? checked + " of " + total + " short links checked, " + additional + " additional from URL rows." :
       checked + " of " + total + " session links checked."];
     if (failed) messages.push(failed + " failed the live redirect.");
@@ -234,7 +234,7 @@
     document.dispatchEvent(new CustomEvent("reviewer-stream-state", {detail: {links: linkList, rows: rowList, redirects}}));
   }
 
-  function invalidate(message = "Inputs changed. Test the URL stream again.") {
+  function invalidate(message = "Addresses changed. Choose Test URLs to update results.") {
     version++;
     latest = null;
     rowsUnverified = false;
@@ -266,7 +266,7 @@
     Array.from(rows.children).forEach((row, index) => {
       const n = index + 1;
       row.controls.caption.textContent = "URL " + n;
-      row.controls.select.setAttribute("aria-label", "Expected verdict for URL " + n);
+      row.controls.select.setAttribute("aria-label", "Expected result for URL " + n);
       row.controls.remove.setAttribute("aria-label", "Remove URL " + n);
     });
   }
@@ -284,7 +284,7 @@
     input.autocomplete = "off";
     input.spellcheck = false;
     label.append(caption, input);
-    const expectation = item("label", "Expected verdict");
+    const expectation = item("label", "Expected result");
     const select = item("select");
     for (const [value, name] of [["", "Observe only"], ["allowed", "Allowed"], ["invalid", "Invalid format"], ["disallowed", "Disallowed host"]]) {
       const option = item("option", name);
@@ -315,7 +315,7 @@
     table.className = "result-table";
     table.setAttribute("aria-label", "URL test results");
     const header = table.createTHead().insertRow();
-    for (const title of ["URL under test", "Verdict", "Reason", "Check"]) {
+    for (const title of ["URL under test", "Result", "Why", "Expectation"]) {
       const cell = item("th", title);
       cell.scope = "col";
       header.append(cell);
@@ -431,7 +431,7 @@
     setOutcomes("pending");
     sessionSummary();
     publish();
-    status.textContent = "Java is checking the URL stream.";
+    status.textContent = "Checking your URLs…";
     let combined;
     try {
       // The server bounds each request. Send the manual rows only in the first batch.
@@ -458,10 +458,10 @@
       display(combined, host);
     } catch {
       if (version !== ticket) return;
-      status.textContent = "Could not verify the stream. Check the local server and try again.";
+      status.textContent = "Could not check these URLs. Check the connection and try again.";
       if (combined) {
         display(combined, host);
-        status.textContent = "The stream stopped before all checks completed. Run checks to retry.";
+        status.textContent = "Some checks did not finish. Choose Test URLs to retry.";
       } else {
         rowsUnverified = true;
         setOutcomes("unverified");
@@ -482,7 +482,7 @@
     } catch {
       storageWarning = " Browser storage is full or unavailable. Keep this page open to retain all links.";
     }
-    invalidate("Your new short link was added. Java is checking the URL stream.");
+    invalidate("Your new short link was added. Checking your URLs…");
     return testInputs();
   });
   get("stream-form").addEventListener("submit", event => {

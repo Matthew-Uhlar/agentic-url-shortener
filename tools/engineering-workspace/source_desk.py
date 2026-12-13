@@ -45,6 +45,9 @@ class Desk:
 
     def advance(self, state, **values):
         self.job = dict(self.job, state=state, revision=self.job["revision"] + 1, **values)
+        self.job["canRevise"] = (self.job.get("method") == "operator" and self.job.get("iteration") == 1
+                                 and state in ("owner-review", "approved")
+                                 and len(self.job["record"]["calls"]) <= 24)
         if state in TERMINAL:
             self.pending = None
 
@@ -52,7 +55,8 @@ class Desk:
         with self.lock:
             flow.check(not self.attached and set(hello) == {"method", "technicalKey"})
             flow.check(hello["method"] in ("operator", "recorded") and PUBLIC_KEY.fullmatch(hello["technicalKey"]))
-            self.job = {**hello, "state": "ready", "id": str(uuid.uuid4()), "revision": 1}
+            self.job = {**hello, "state": "ready", "id": str(uuid.uuid4()), "revision": 1,
+                        "iteration": 1, "history": [], "canRevise": False}
             self.sid = self.actor = self.pending = self.seen = None
             self.expected = []
             self.decision = None
@@ -102,6 +106,18 @@ class Desk:
                 self.actor, self.sid = actor, sid
                 self.pending = dict(action=action, request=request, profile=profile, ownerKey=data["ownerKey"])
                 self.advance("interpreting", request=request, profile=profile, ownerKey=data["ownerKey"])
+            elif action == "revise":
+                flow.check(d["canRevise"] and fields == {"request", "profile", "evidence"})
+                prior = flow.previous_scope(d["record"])
+                request = flow.text(data["request"], 2000)
+                profile = data["profile"]
+                flow.check(request != d["request"] and data["evidence"] == prior["evidenceSha256"]
+                           and profile in ("source-change", "labeled-links"))
+                if flow.PASSWORD.search(request):
+                    flow.check(profile == "source-change")
+                    profile = "protected-links"
+                self.pending = dict(action=action, request=request, profile=profile, evidence=data["evidence"])
+                self.advance("superseding", replacement=request, replacementProfile=profile)
             elif action == "answer":
                 flow.check(state == "clarifying" and fields == {"answers"})
                 questions = d["brief"]["questions"]
@@ -110,6 +126,8 @@ class Desk:
                            "The rehearsal requires the recorded answers. Fresh answers need a live operator.")
                 for q, a in zip(questions, answers):
                     flow.check(not q["choices"] or a in q["choices"])
+                prior_answers = sum(item["answers"] for item in d["history"])
+                flow.check(prior_answers + len(self.expected) + len(answers) <= 24)
                 self.expected += [{"question": q["question"], "answer": a} for q, a in zip(questions, answers)]
                 self.pending = dict(action=action, answers=answers)
                 self.advance("interpreting")
@@ -159,21 +177,34 @@ class Desk:
             flow.check(self.pending is None and data["revision"] == d["revision"] and self.actor)
             if event == "check":
                 return {"revision": d["revision"]}
-            if event == "brief":
+            if event == "superseded":
+                flow.check(d["state"] == "superseding" and data["state"] == "STOPPED"
+                           and data["nextRequestSha256"] == flow.sha(flow.encoded(d["replacement"])))
+                prior = flow.previous_scope(d["record"])
+                flow.check(data["previous"] == prior)
+                self.expected = []
+                self.seen = self.decision = None
+                self.job = {k: d[k] for k in ("id", "revision", "method", "technicalKey", "ownerKey")}
+                self.advance("interpreting", request=d["replacement"], profile=d["replacementProfile"],
+                             iteration=2, history=[prior])
+            elif event == "brief":
                 b = data["brief"]
                 state = data["state"]
                 flow.check(d["state"] == "interpreting" and state in ("clarifying", "needs-contract", "awaiting-confirmation"))
                 flow.check(b["mode"] == "operator" and b["request"] == d["request"] and b["decisions"] == self.expected
                            and bool(b["questions"]) == (state == "clarifying"))
+                flow.check(b.get("supersedes") == (d["history"][-1] if d["history"] else None))
                 if state == "awaiting-confirmation":
                     flow.check(b["criteria"] and flow.profile(b) == d["profile"])
                 extras = {}
                 if d["method"] == "recorded" and state == "clarifying":
                     extras["suggested"] = flow.strings(data["suggested"], len(b["questions"]), len(b["questions"]))
+                if state == "awaiting-confirmation":
+                    extras["scopeDelta"] = flow.scope_delta(b)
                 self.advance(state, brief=b, digest=flow.sha(flow.encoded(b)), **extras)
             elif event == "plan":
                 flow.check(d["state"] == "generating" and data["plan"]["briefSha256"] == d["digest"])
-                self.advance("verifying", plan=data["plan"])
+                self.advance("verifying", plan=data["plan"], scopeDelta=flow.scope_delta(d["brief"], data["plan"]))
             elif event == "record":
                 self.record(data)
             else:
@@ -201,6 +232,8 @@ class Desk:
                    and r["plan"] == d["plan"] and t["binding"]["briefSha256"] == d["digest"])
         flow.check(r["reviewKeys"] == {"owner": d["ownerKey"], "technical": d["technicalKey"]})
         flow.check(flow.sha(patch.encode()) == t["binding"]["patchSha256"])
+        for old in d["history"]:
+            flow.check(t["run"] != old["run"] and t["binding"]["evidenceSha256"] != old["evidenceSha256"])
         seen = (t["run"], t["binding"])
         flow.check(not self.seen or seen == self.seen)
         self.seen = seen

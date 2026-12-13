@@ -32,6 +32,7 @@ import org.springframework.context.annotation.Bean;
  *   promote  --run ID [same binding flags as approve]       drive an approved run through promotion and smoke
  *   clarify  --run ID --answer A --as NAME                  answer the scenario's question (a changed answer re-plans)
  *   replan   --run ID --as NAME [--task KEY [--fixture F]] [--reason R]
+ *   supersede --run ID --next-request-sha256 HEX [binding flags]    retire an isolated source candidate
  *   stop     --run ID --as NAME [--reason R]                safe stop
  *   resume   --run ID --reason R [--as NAME]                submitting OS account only, demo also requires --as owner
  *   rollback --run ID --as NAME --reason R                  restore main to the commit before this run's promotion
@@ -45,7 +46,7 @@ import org.springframework.context.annotation.Bean;
 @SpringBootApplication
 public class WorkflowApplication {
     static final Set<String> COMMANDS = Set.of("submit", "start", "scenario", "run", "serve", "status", "trace", "metrics",
-            "approve", "promote", "clarify", "replan", "stop", "resume", "rollback");
+            "approve", "promote", "clarify", "replan", "supersede", "stop", "resume", "rollback");
 
     @Bean
     WorkflowSettings workflowSettings(org.springframework.core.env.Environment env) {
@@ -144,6 +145,7 @@ public class WorkflowApplication {
                     case "clarify" -> control(o, control.clarify(run(o), need(o, "as"), need(o, "answer")));
                     case "replan" -> control(o, control.replan(run(o), need(o, "as"), o.get("task"),
                             o.containsKey("fixture") ? Path.of(o.get("fixture")) : null, o.getOrDefault("reason", "operator re-plan")));
+                    case "supersede" -> result(run(o), control.supersede(run(o), binding(o), need(o, "next-request-sha256")));
                     case "stop" -> control(o, control.stop(run(o), need(o, "as"), o.getOrDefault("reason", "operator stop")));
                     case "resume" -> control(o, control.resume(run(o), o.get("as"), o.get("reason")));
                     case "rollback" -> result(run(o), control.rollback(run(o), need(o, "as"), need(o, "reason")));

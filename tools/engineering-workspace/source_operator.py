@@ -56,7 +56,7 @@ class Channel:
         while True:
             result = self.send("next")
             if not result.get("wait"):
-                flow.check(result["action"] == expected)
+                flow.check(result["action"] in expected if isinstance(expected, tuple) else result["action"] == expected)
                 return result
             time.sleep(1)
 
@@ -65,6 +65,8 @@ def consent(channel, command, data):
     brief = data["brief"]
     print("Requested operation", command)
     print("Request and decisions", json.dumps([brief["request"], brief["decisions"]], ensure_ascii=True))
+    if "supersedes" in brief:
+        print("Previous scope for comparison", json.dumps(brief["supersedes"], ensure_ascii=True))
     if command == "confirm":
         print("Confirmed scope", json.dumps([brief["summary"], brief["criteria"]], ensure_ascii=True))
         print("Generation sends the confirmed brief and the fixed Java source to Codex.")
@@ -77,6 +79,9 @@ def consent(channel, command, data):
 
 def intake(channel, request, recorded):
     data = agent.start(request["request"])
+    if "supersedes" in request:
+        flow.check(not recorded)
+        data["brief"]["supersedes"] = request["supersedes"]
     label = request["profile"] == "labeled-links"
     if recorded:
         original, response = recorded_example()
@@ -121,7 +126,8 @@ def checkpoint(channel, directory, states, timeout=1240):
     end = time.monotonic() + timeout
     path = directory / "record.json"
     while time.monotonic() < end:
-        if (directory / "failed.json").exists():
+        if ((directory / "failed.json").exists()
+                or (directory.name == "revision-2" and (directory.parent / "failed.json").exists())):
             raise ValueError("Isolated verification did not complete. Inspect the private worker.")
         if path.is_file() and (directory / "candidate.patch").is_file():
             result = exchange_io.read_json(path, 500000)
@@ -133,13 +139,17 @@ def checkpoint(channel, directory, states, timeout=1240):
 
 
 def run(channel, directory, technical, recorded=False):
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
     flow.check(PUBLIC_KEY.fullmatch(technical))
     exchange_io.validate(directory, empty=True)
     channel.id = channel.exchange(method="recorded" if recorded else "operator", technicalKey=technical)["id"]
     request = channel.next("start")
     keys = {"owner": request["ownerKey"], "technical": technical}
     flow.check(PUBLIC_KEY.fullmatch(keys["owner"]) and keys["owner"] != technical)
+    execute(channel, directory, keys, request, recorded)
+
+
+def execute(channel, directory, keys, request, recorded):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
     data = intake(channel, request, recorded)
     if data is None:
         agent.save(directory/"cancel.json", {"cancelled": True})
@@ -175,7 +185,9 @@ def run(channel, directory, technical, recorded=False):
         return
     review.verify(r, patch)
     publish(r, ["TECHNICAL"])
-    command = channel.next("decide")
+    command = channel.next(("decide", "revise"))
+    if command["action"] == "revise":
+        return revise(channel, directory, keys, command, r, recorded)
     flow.check(command["evidence"] == binding["evidenceSha256"] and command["decision"] in ("approve", "reject"))
     Ed25519PublicKey.from_public_bytes(bytes.fromhex(keys["owner"])).verify(
         base64.b64decode(command["signature"], validate=True), review.message(r, "owner", command["decision"]))
@@ -187,7 +199,9 @@ def run(channel, directory, technical, recorded=False):
     if r["trace"]["state"] == "REJECTED":
         return
     flow.check(command["decision"] == "approve")
-    command = channel.next("promote")
+    command = channel.next(("promote", "revise"))
+    if command["action"] == "revise":
+        return revise(channel, directory, keys, command, r, recorded)
     flow.check(command["evidence"] == binding["evidenceSha256"])
     channel.send("check")
     agent.save(directory/"promote.json", {"run": run_id, "evidenceSha256": command["evidence"]})
@@ -195,6 +209,32 @@ def run(channel, directory, technical, recorded=False):
     review.verify(r, patch)
     publish(r, ["TECHNICAL", "OWNER"])
     print("Verified both decisions, isolated promotion and smoke result.")
+
+
+def revise(channel, directory, keys, command, record, recorded):
+    """Retire the exact old run before starting a second interpretation."""
+    previous = flow.previous_scope(record)
+    flow.check(not recorded and "supersedes" not in record["brief"]
+               and command["evidence"] == previous["evidenceSha256"]
+               and command["request"] != previous["request"])
+    channel.send("check")
+    agent.save(directory / "revise.json", {"request": command["request"], "previousSha256": previous["recordSha256"]})
+    end = time.monotonic() + 60
+    ack = directory / "superseded.json"
+    while not ack.is_file():
+        flow.check(not (directory / "failed.json").exists() and time.monotonic() < end,
+                   "No confirmed retirement. Check the worker before resubmitting.")
+        channel.send("check")
+        time.sleep(1)
+    accepted = exchange_io.read_json(ack, 32000)
+    flow.check(accepted == {"previous": previous, "state": "STOPPED",
+                            "nextRequestSha256": flow.sha(flow.encoded(command["request"]))})
+    channel.send("superseded", **accepted)
+    target = directory / "revision-2"
+    target.mkdir(mode=0o700)
+    exchange_io.validate(target, empty=True)
+    print("Earlier scope retired. Use revision-2 for the new technical review.", flush=True)
+    return execute(channel, target, keys, dict(command, supersedes=previous), False)
 
 
 def main():

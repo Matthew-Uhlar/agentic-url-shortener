@@ -147,6 +147,39 @@ public class RunControl {
         });
     }
 
+    private String submitter(UUID id) {
+        return jdbc.queryForObject("select (select detail ->> 'operator' from workflow_event"
+                + " where run_id = ? and kind = 'RUN_CREATED' order by id limit 1)", String.class, id);
+    }
+
+    /**
+     * The scenario and requirement are immutable. Retire this run before a new
+     * connected brief is interpreted. Invalidate approval bindings and stop in
+     * one transaction, leaving the original evidence and decisions in history.
+     */
+    public Result supersede(UUID id, ApprovalGate.Binding seen, String nextRequestSha256) {
+        String operator = Identity.localOperator(id);
+        String actor = operator == null ? "unknown" : "local-" + operator;
+        return tx.execute(s -> {
+            RunRecord run = store.lock(id);
+            if (operator == null || !operator.equals(submitter(id)) || !run.demoMode() || !settings.demoMode()
+                    || !run.spec().generated() || !SourceReview.required(run.spec())
+                    || (run.state() != State.AWAITING_OWNER_APPROVAL && run.state() != State.APPROVED)
+                    || run.stopRequested() || seen.difference(run) != null || !Digests.isDigest(nextRequestSha256)
+                    || promoting(id) || jdbc.queryForObject("select exists(select 1 from task_attempt where run_id = ?"
+                        + " and status = 'STARTED')", Boolean.class, id)) {
+                return refusedInTx(run, actor, "SUPERSEDE_REFUSED", "a current, idle, reviewed source candidate is required");
+            }
+            replanRow(run, null, null, actor);
+            RunStore.cas(jdbc.update("update workflow_run set state = 'STOPPED', stop_requested = true,"
+                    + " stop_reason = 'source scope superseded' where id = ? and state = 'EXECUTING' and version = ?",
+                    id, run.version() + 1), id);
+            store.event(id, actor, "SOURCE_SUPERSEDED", run.state(), State.STOPPED,
+                    RunStore.map("previous", seen, "nextRequestSha256", nextRequestSha256));
+            return new Result(true, "source scope superseded", State.STOPPED);
+        });
+    }
+
     /** Only the submitting local account can renew a settled run's execution budget. */
     public Result resume(UUID id, String demoOwner, String reason) {
         String operator = Identity.localOperator(id);
@@ -154,10 +187,13 @@ public class RunControl {
         return tx.execute(s -> {
             RunRecord run = store.lock(id);
             // Use the original append-only creation event. Older runs without a binding stay stopped.
-            String submittedBy = jdbc.queryForObject("select (select detail ->> 'operator' from workflow_event"
-                    + " where run_id = ? and kind = 'RUN_CREATED' order by id limit 1)", String.class, id);
+            String submittedBy = submitter(id);
             if (operator == null || !operator.equals(submittedBy) || run.demoMode() != settings.demoMode()) {
                 return refusedInTx(run, actor, "RESUME_REFUSED", "resume requires the submitting local account and original mode");
+            }
+            if (jdbc.queryForObject("select exists(select 1 from workflow_event where run_id = ?"
+                    + " and kind = 'SOURCE_SUPERSEDED')", Boolean.class, id)) {
+                return refusedInTx(run, actor, "RESUME_REFUSED", "superseded scope requires a new source run");
             }
             String owner = Identity.normalize(demoOwner);
             if (run.demoMode()) {

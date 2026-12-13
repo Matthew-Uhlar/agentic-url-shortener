@@ -29,4 +29,18 @@
       target.focus();
     });
   }
+  // A test view is independent of the two top-level tools.
+  const get = id => document.getElementById(id);
+  const views = ["rules", "links", "all", "history"];
+  function show(view) {
+    for (const name of views) {
+      get("test-" + name).hidden = name !== view;
+      get("view-" + name).setAttribute("aria-pressed", String(name === view));
+    }
+  }
+  for (const view of views) get("view-" + view).addEventListener("click", () => show(view));
+  if (location.hash === "#all-urls-title" || location.hash === "#stream-title") {
+    select(get("rules-tab"));
+    show(location.hash === "#all-urls-title" ? "all" : "links");
+  }
 })();

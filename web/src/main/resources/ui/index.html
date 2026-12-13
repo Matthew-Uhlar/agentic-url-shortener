@@ -18,13 +18,13 @@
   <h1>URL shortener</h1>
   <div role="tablist" aria-label="Reviewer tools" class="tabs">
     <button id="shortener-tab" role="tab" aria-selected="true" aria-controls="shortener-panel">URL Shortener</button>
-    <button id="rules-tab" role="tab" aria-selected="false" aria-controls="rules-panel" tabindex="-1">Rules &amp; Tests</button>
+    <button id="rules-tab" role="tab" aria-selected="false" aria-controls="rules-panel" tabindex="-1">Tests</button>
   </div>
   <noscript>Enable JavaScript to run checks from this page.</noscript>
   <div id="shortener-panel" role="tabpanel" aria-labelledby="shortener-tab">
   <section aria-labelledby="link-title">
     <h2 id="link-title">Shorten your own URL</h2>
-    <p>Paste an HTTPS destination and approve its host. Creating a short link does not visit its destination; only opening the link does. Your short link works on this computer for one hour while the server runs.</p>
+    <p>Enter an HTTPS address and check the domain. Only opening the link visits the site. Local links last one hour or until the server restarts.</p>
     <form id="custom-link">
       <fieldset id="link-controls"><legend class="sr">Custom destination</legend>
         <label for="destination">Destination URL<input id="destination" type="url" required placeholder="https://example.org/guide" autocomplete="off" spellcheck="false" aria-describedby="host-preview"></label>
@@ -36,74 +36,95 @@
     <div id="link-result" hidden>
       <label for="short-url">Your short URL<input id="short-url" readonly aria-describedby="short-url-note"></label>
       <p id="short-url-note" class="note">The short link starts with http only because it is served locally on this computer; the tester checks the https destination it points to.</p>
-      <div class="actions"><button id="copy-link" type="button">Copy link</button><a id="open-link" target="_blank" rel="noopener noreferrer">Open link</a><button id="view-session-tests" type="button">View in Test your URLs</button></div>
+      <div class="actions"><button id="copy-link" type="button">Copy link</button><a id="open-link" target="_blank" rel="noopener noreferrer">Open link</a><button id="view-session-tests" type="button">Test this link</button></div>
     </div>
   </section>
   </div>
   <div id="rules-panel" role="tabpanel" aria-labelledby="rules-tab" hidden>
+  <div class="test-nav" role="group" aria-label="Choose a test view">
+    <button type="button" id="view-rules" aria-controls="test-rules" aria-pressed="true">Rule checks</button>
+    <button type="button" id="view-links" aria-controls="test-links" aria-pressed="false">Test your URLs</button>
+    <button type="button" id="view-all" aria-controls="test-all" aria-pressed="false">All results</button>
+    <button type="button" id="view-history" aria-controls="test-history" aria-pressed="false" hidden>Run history</button>
+  </div>
+  <div id="test-rules">
   <section aria-labelledby="draft-title">
-    <h2 id="draft-title">Review a rule change</h2>
-    <p>A new link must point to the allowed HTTPS host. An existing link redirects until its cutoff. <a href="#all-urls-title">Every URL under test</a> lists each URL these checks and your tests use.</p>
+    <h2 id="draft-title">Try a rule change</h2>
+    <p>Run 25 sample checks for link creation, redirects and expiration. These settings only affect tests.</p>
     <form id="draft">
       <fieldset id="controls" disabled><legend class="sr">Rules to test</legend>
         <div class="fields">
-          <label for="cutoff">Cutoff in UTC<input type="time" step="1" required id="cutoff" value="12:00:00"></label>
-          <label for="boundary">At the exact cutoff<select id="boundary">
-            <option value="at">Return 410 Gone</option><option value="after">Keep redirecting</option>
+          <label for="cutoff">Expiration time (UTC)<input type="time" step="1" required id="cutoff" value="12:00:00"></label>
+          <label for="boundary">At that exact time<select id="boundary">
+            <option value="at">Expire the link (410)</option><option value="after">Keep redirecting</option>
           </select></label>
-          <label for="host">Allowed destination<select id="host">
+          <label for="host">Allowed domain<select id="host">
             <option>docs.example</option><option>support.example</option>
           </select></label>
         </div>
-        <div class="actions"><button class="primary" id="run-checks" type="submit">Run checks</button><button id="baseline" type="button">Restore baseline draft</button></div>
+        <div class="actions"><button class="primary" id="run-checks" type="submit">Run checks</button><button id="baseline" type="button">Reset rules</button></div>
       </fieldset>
       <div id="run-summary" tabindex="-1" hidden></div>
     </form>
   </section>
-  <section aria-labelledby="stream-title">
+  <details class="guide"><summary>How to compare two runs</summary>
+    <ol>
+      <li>Reset the rules and run the checks. Open a group to compare expected and actual results.</li>
+      <li>Choose <strong>Keep redirecting</strong> and run again. Look at the result at exactly noon.</li>
+      <li>Switch to <strong>support.example</strong>. Now only tests that depend on the allowed domain need to run again.</li>
+    </ol>
+    <p>Reused checks come from a previous run with the same relevant rules. Open a group to see which run supplied the result.</p>
+  </details>
+  <section aria-labelledby="evidence-title">
+    <h2 id="evidence-title">Rule results</h2>
+    <p id="status" role="status" aria-live="polite">Loading the current run.</p>
+    <button id="refresh" type="button" hidden>Reload current run</button>
+    <div class="test-filters" id="check-tools" hidden>
+      <label>Find a check<input type="search" id="check-search" placeholder="Search by test, URL or status" maxlength="150"></label>
+      <label>Show<select id="check-filter"><option value="">All checks</option><option value="failed">Failed only</option><option value="executed">Ran this time</option><option value="reused">Reused</option></select></label>
+      <button type="button" id="toggle-suites">Expand all</button>
+    </div>
+    <p id="check-count" role="status"></p>
+    <div id="evidence"></div>
+  </section>
+  </div>
+  <section id="test-links" aria-labelledby="stream-title" hidden>
     <h2 id="stream-title" tabindex="-1">Test your URLs</h2>
-    <p>Every short link you create is added here automatically and tested with your own rows. Add, edit or remove your rows; Java checks each value, including blank and malformed URLs. Pick an expected verdict to grade a row. Inputs over the 2,048-character URL limit can be tested here. Each row holds up to 8,192 characters.</p>
-    <p id="local-link-note" class="note">You can paste a short link from this reviewer into a row too. It is http only because it is served locally on this computer; the tester checks the https destination it points to and its live redirect.</p>
+    <p>Try the three examples or enter your own addresses. Choose what you expect for each one, or select “Observe only” to see what happens.</p>
+    <p id="local-link-note" class="note">Paste a short link created here to check both the redirect and its HTTPS destination. Use sample data only.</p>
     <form id="stream-form" novalidate>
-      <label for="stream-policy">Destination policy<select id="stream-policy">
-        <option value="draft">Use draft destination host</option><option value="any">Allow any valid HTTPS host</option>
+      <label for="stream-policy">Which domains should pass?<select id="stream-policy">
+        <option value="draft">Only the domain in Rule checks</option><option value="any">Allow any valid HTTPS host</option>
       </select></label>
-      <p class="policy">Active host policy: <strong id="session-policy">docs.example</strong></p>
-      <h3 id="session-title">Your short links (added automatically)</h3>
-      <p id="session-policy-note" class="note">The verdict judges each destination against the policy above, which is separate from the host you approved when you created the link. A link can redirect correctly and still show Disallowed host.</p>
+      <p class="policy">Allowed domain · <strong id="session-policy">docs.example</strong></p>
+      <h3 id="session-title">Links created here</h3>
+      <p id="session-policy-note" class="note">Redirects and domain rules are checked separately. A working link can still go to a domain outside your selection.</p>
       <p id="session-links-status" role="status"></p>
       <ul id="session-links" class="session-links" aria-labelledby="session-title"></ul>
-      <h3 id="rows-title">Your URL rows (up to 32)</h3>
+      <h3 id="rows-title">Addresses to test</h3>
+      <p class="note">Try up to 32 addresses. Blank entries and invalid URLs are tested too. Each row accepts up to 8,192 characters.</p>
       <div id="stream-rows"></div>
-      <div class="actions"><button id="stream-run" class="primary" type="submit">Test URL stream</button><button id="add-row" type="button">Add URL row</button></div>
+      <div class="actions"><button id="stream-run" class="primary" type="submit">Test URLs</button><button id="add-row" type="button">Add an address</button></div>
     </form>
     <p id="stream-status" role="status"></p>
     <div id="stream-results" class="table-wrap" tabindex="0" role="region" aria-label="URL stream results, scrollable"></div>
   </section>
-  <section aria-labelledby="evidence-title">
-    <h2 id="evidence-title">Verification results</h2>
-    <p id="status" role="status" aria-live="polite">Loading the current run.</p>
-    <button id="refresh" type="button" hidden>Reload current run</button>
-    <div id="evidence"></div>
-  </section>
-  <section aria-labelledby="all-urls-title">
-    <h2 id="all-urls-title" tabindex="-1">Every URL under test</h2>
-    <p>One list of every URL the reviewer tests: the fixed suites' inputs, your short links with their destinations and your URL rows, with the expected and actual result of each. Numbers such as 302 are HTTP status codes: 302 redirect means the short link sends the browser on to its destination, 404 not found and 410 gone mean it no longer does, and 201 created or 422 rejected is the answer to creating a link.</p>
+  <section id="test-all" aria-labelledby="all-urls-title" hidden>
+    <h2 id="all-urls-title" tabindex="-1">All results</h2>
+    <p>Compare sample checks and your own URLs. A test passes when the result matches the expectation, even when a link was correctly rejected.</p>
+    <div class="test-filters">
+      <label>Find a result<input id="url-search" type="search" maxlength="150" placeholder="Search URLs, source or result"></label>
+      <label>Show<select id="url-filter"><option value="all">All results</option><option>Fail</option><option>Pass</option><option>Pending</option><option>Unverified</option><option>Observed</option></select></label>
+    </div>
     <p id="all-urls-summary" role="status"></p>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Every URL under test, scrollable"><table class="all-urls-table" aria-label="Every URL under test"><thead><tr>
       <th scope="col">Source</th><th scope="col">URL under test</th><th scope="col">Expected</th><th scope="col">Actual</th><th scope="col">Result</th>
     </tr></thead><tbody id="all-urls-body"></tbody></table></div>
   </section>
-  <details class="guide"><summary>Try the full review in two minutes</summary>
-    <ol>
-      <li>Restore the baseline draft and run checks. The first run in a fresh server session executes every suite.</li>
-      <li>Choose <strong>Keep redirecting</strong> and run again. Open the redirect suite to inspect the result at exactly noon. The creation suite can reuse its earlier checks.</li>
-      <li>Switch to <strong>support.example</strong> and run. Inspect the creation and integration suites. The redirect suite can reuse its earlier checks.</li>
-      <li>Run the same draft again. Compare the executed and reused counts with the source run shown for each suite.</li>
-    </ol>
-  </details>
+
+  <div id="test-history" hidden></div>
   </div>
-  <footer>Java runs these checks against an in-memory URL shortener on this computer. This reviewer uses no model credentials. Restarting the server clears its run history.</footer>
+  <footer>Tests use a separate Java shortener with temporary data. Restarting the server clears its history.</footer>
 </main>
 </body>
 </html>

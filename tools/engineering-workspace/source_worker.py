@@ -14,7 +14,7 @@ import uuid
 from engine_bridge import Workspace, UUID, binding_args, public_trace, now
 import source_agent
 import source_exchange as exchange_io
-from source_flow import check, encoded, materialize, sha
+from source_flow import check, encoded, materialize, previous_scope, sha, text
 
 
 def save(path, contents):
@@ -24,7 +24,7 @@ def save(path, contents):
     os.replace(temp, path)
 
 
-def run(exchange, home):
+def run(exchange, home, *, replacement=None):
     exchange_io.validate(exchange)
     check({p.name for p in exchange.iterdir()} == {"candidate.json", "reviewers.json"})
     bundle = source_agent.read_candidate(exchange / "candidate.json")
@@ -32,7 +32,20 @@ def run(exchange, home):
     keys = exchange_io.read_json(exchange / "reviewers.json", 4096)
     check(set(keys) == {"owner", "technical"} and len(set(keys.values())) == 2
           and all(re.fullmatch("[0-9a-f]{64}", value) for value in keys.values()), "Two distinct review keys required.")
-    ws = Workspace(source_agent.ROOT, home, enable_engine=True)
+    if replacement:
+        ws, deadline, prior, expected_request, expected_keys = replacement
+        exchange_io.available(exchange, deadline)
+        check(brief.get("supersedes") == prior and sha(encoded(brief["request"])) == expected_request
+              and keys == expected_keys and not bundle.get("rehearsal")
+              and prior["turns"] + len(bundle["calls"]) <= 26
+              and prior["answers"] + len(brief["decisions"]) <= 24)
+        remaining = int(deadline - time.monotonic())
+        check(remaining > 0)
+        ws.env["WORKFLOW_RUN_DEADLINE_SECONDS"] = str(remaining)
+    else:
+        check("supersedes" not in brief)
+        ws = Workspace(source_agent.ROOT, home, enable_engine=True)
+        started = time.monotonic()
     key = str(uuid.uuid4())
     (ws.home / key).mkdir(mode=0o700)
     dest = ws.location(key) / "scenario"
@@ -50,6 +63,8 @@ def run(exchange, home):
                          "briefSha256": plan["briefSha256"]}}
     ws.save(record)
     print("Submitted", run_id, flush=True)
+    if replacement:
+        exchange_io.available(exchange, deadline)
     check(not os.path.lexists(exchange/"cancel.json"))
     ws.cli(key, ["run", "--run", run_id], timeout=1250)
     receipt = {"schema": 1, "brief": brief, "plan": plan, "request": brief["request"], "scope": brief["summary"],
@@ -65,7 +80,7 @@ def run(exchange, home):
         receipt["method"] = "Recorded model output rechecked by a fresh isolated worker. No inference in this run."
         receipt["limitations"].append("The original model calls predate this rehearsal. Review decisions are new.")
 
-    def checkpoint(expected):
+    def checkpoint(expected, *, publish=True):
         raw = ws.trace(key)
         print("Checkpoint", raw["state"], flush=True)
         if raw["state"] != expected:
@@ -86,20 +101,50 @@ def run(exchange, home):
         details = verification["details"]
         check(details["verdict"] == "verified" and verification["status"] == "SUCCEEDED")
         receipt.update(trace=trace, checks={"passed": details["caseCount"], "total": details["caseCount"]})
-        save(exchange / "record.json", encoded(receipt))
+        if publish:
+            save(exchange / "record.json", encoded(receipt))
         return trace["binding"]
 
     binding = checkpoint("AWAITING_TECHNICAL_REVIEW")
     patch = ws.patch(key).encode()
     check(sha(patch) == binding["patchSha256"])
     save(exchange / "candidate.patch", patch)
-    deadline = time.monotonic() + 1100
+    if not replacement:
+        deadline = time.monotonic() + 1100
+
+    def supersede():
+        check(not replacement and not bundle.get("rehearsal"))
+        change = exchange_io.read_json(exchange / "revise.json", 16000)
+        prior = previous_scope(receipt)
+        request = text(change["request"], 2000)
+        check(request != brief["request"] and change == {"request": request, "previousSha256": prior["recordSha256"]})
+        digest = sha(encoded(request))
+        exchange_io.available(exchange, deadline)
+        result = ws.cli(key, ["supersede", "--run", run_id, "--next-request-sha256", digest, *binding_args(binding)])
+        check(result.get("accepted") is True and result["state"] == "STOPPED" and result["run"] == run_id)
+        # The original run's immutable inputs and approvals stay in its own journal.
+        # Never grant a fresh worker or review budget for the replacement.
+        end = min(deadline, started + int(ws.env["WORKFLOW_RUN_DEADLINE_SECONDS"]))
+        attempts = int(ws.env["WORKFLOW_RUN_MAX_ATTEMPTS"]) - len(receipt["trace"]["attempts"])
+        check(attempts > 0)
+        ws.env["WORKFLOW_RUN_MAX_ATTEMPTS"] = str(attempts)
+        save(exchange / "superseded.json", encoded({"previous": prior, "state": "STOPPED", "nextRequestSha256": digest}))
+        target = exchange / "revision-2"
+        while not (target / "candidate.json").is_file():
+            exchange_io.available(exchange, end)
+            time.sleep(1)
+        run(target, home, replacement=(ws, end, prior, digest, keys))
 
     def wait(path):
         while not path.is_file():
             exchange_io.available(exchange, deadline)
+            if path.name in ("owner.json", "promote.json") and os.path.lexists(exchange / "revise.json"):
+                supersede()
+                return None
             time.sleep(1)
+        check(not os.path.lexists(exchange / "revise.json"), "Conflicting review instructions.")
         value = exchange_io.read_json(path, 4096)
+        check(type(value) is dict)
         exchange_io.available(exchange, deadline)
         return value
 
@@ -113,6 +158,8 @@ def run(exchange, home):
         receipt["refusals"].append(role + " invalid signature")
         checkpoint("AWAITING_TECHNICAL_REVIEW" if role == "technical" else "AWAITING_OWNER_APPROVAL")
         reply = wait(exchange / (role + ".json"))
+        if reply is None:
+            return
         action, signature = reply["decision"], reply["signature"]
         check(action in ("approve", "reject") and re.fullmatch("[A-Za-z0-9+/]{86}==", signature))
         stale = decision(role, name, action, signature, dict(binding, evidenceSha256="0"*64))
@@ -123,9 +170,12 @@ def run(exchange, home):
         if action == "reject":
             checkpoint("REJECTED")
             return
-        check(checkpoint(state) == binding, "Review inputs changed.")
+        check(checkpoint(state, publish=role == "owner") == binding, "Review inputs changed.")
 
-    check(wait(exchange / "promote.json") == {"run": run_id, "evidenceSha256": binding["evidenceSha256"]})
+    promotion = wait(exchange / "promote.json")
+    if promotion is None:
+        return
+    check(promotion == {"run": run_id, "evidenceSha256": binding["evidenceSha256"]})
     exchange_io.available(exchange, deadline)
     ws.cli(key, ["promote", "--run", run_id, *binding_args(binding)], timeout=1250)
     check(checkpoint("PROMOTED") == binding)

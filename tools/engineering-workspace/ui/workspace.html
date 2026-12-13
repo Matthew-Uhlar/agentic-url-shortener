@@ -21,7 +21,7 @@
 <section class="work-heading">
   <div>
     <h1>Engineering Access</h1>
-    <p>Describe a change, review the request and check the results on the shortener.</p>
+    <p>Describe a change. Review the plan, answer any questions and check the results before deciding.</p>
   </div>
   <button type="button" id="restore-launch-state">Restore launch state</button>
 </section>
@@ -81,7 +81,7 @@
     <p class="muted">Keep private information out of requests.</p>
   </section>
   <section class="panel review-card" id="review-card" tabindex="-1" aria-labelledby="review-title">
-    <h2 id="review-title"><span class="step">2</span> Review &amp; run</h2>
+    <h2 id="review-title"><span class="step">2</span> Review and test</h2>
     <p id="proposal-status" role="status"></p>
     <div id="proposal-detail"></div>
   </section>
@@ -99,7 +99,7 @@
   <div id="source-detail"></div>
 </section>
 <section class="panel" id="results" hidden>
-  <h2>Test results</h2>
+  <h2>Test results for this change</h2>
   <div id="test-output"></div>
 </section>
 <details class="panel" id="changes">
@@ -108,11 +108,11 @@
   <button id="reload-proposals" type="button">Refresh history</button>
 </details>
 <section class="panel" id="review-tour">
-  <h2>Follow a change through the workflow</h2>
-  <p>See the plan, code changes, tests and approval history from an earlier run. Exploring this example leaves the shortener unchanged.</p>
-  <div class="actions"><button type="button" id="tour-source">See source verification</button>
-    <button type="button" id="tour-revision">Explore two revisions</button>
-    <button type="button" id="tour-runs">See the execution graph</button></div>
+  <h2>Explore a completed change</h2>
+  <p>These saved examples show the code, test results and who approved each change. Exploring them leaves the shortener unchanged.</p>
+  <div class="actions"><button type="button" id="tour-source">View code and tests</button>
+    <button type="button" id="tour-revision">Compare two versions</button>
+    <button type="button" id="tour-runs">See how tasks connect</button></div>
   <div id="tour-source-results" aria-live="polite"></div>
 </section>
 <details class="panel" id="recordings">
@@ -142,7 +142,7 @@
 <section class="panel">
 <h2>Replay a scenario</h2>
 <label>Load a supported example<select id="examples">
-<option value="">Select a recorded profile</option>
+<option value="">Choose an example</option>
 </select>
 </label>
 <form id="intake">
@@ -168,7 +168,7 @@
 </label>
 </div>
 <input type="hidden" id="mode" value="replay">
-<p class="muted">Automatic selection inspects the baseline. Overrides still require a matching contract. You can revise unsupported requests after analysis.</p>
+<p class="muted">Automatic selection checks the starting code. If the chosen example does not fit, you can revise the request after analysis.</p>
 <button type="submit" id="submit-intake">Start isolated replay</button>
 <button type="button" id="revise-intake" hidden>Revise selected unexecuted intake</button>
 </form>
@@ -183,7 +183,7 @@
 </section>
 </div>
 <section class="panel" id="execution">
-<h2>3. Execution graph and governance</h2>
+<h2>3. Tasks and approvals</h2>
 <div class="actions">
 <button id="refresh-run" type="button" disabled>Refresh actual state</button>
 <button id="inspect-patch" type="button" disabled>Inspect bound candidate patch</button>

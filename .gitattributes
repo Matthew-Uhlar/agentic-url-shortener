@@ -2,3 +2,8 @@
 docs/evidence/publication/source-proof.patch -text -whitespace
 docs/evidence/publication/source-proof.json -text
 docs/evidence/publication/desk-proof.json -text
+
+# Preserve the three compared proposals and the independent test digest.
+evidence/revision-demo/**/*.patch -text -whitespace
+evidence/revision-demo/**/*.json -text
+evidence/revision-demo/*.java -text

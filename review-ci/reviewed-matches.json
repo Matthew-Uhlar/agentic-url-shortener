@@ -1,0 +1,61 @@
+{
+  "docs/evidence/orchestration/ambiguous-policy-and-expiry/receipt.json": [
+    "c632d8ab7bff5091f42e03f05c91a6304616d33c306044a56eedd143ea50d928",
+    102
+  ],
+  "docs/evidence/orchestration/ambiguous-policy-only/receipt.json": [
+    "272ca3505a4e00c6156ee62b1f7dd3f7c24e134ab85a482303bff0efde15bf42",
+    86
+  ],
+  "docs/evidence/orchestration/brownfield/receipt.json": [
+    "e324ea1494fc5ef2ed4349fbf2c88aec92d75cb93712dbaf667579364b263727",
+    71
+  ],
+  "docs/evidence/orchestration/greenfield/receipt.json": [
+    "fec9d914e7b38d3855eb7114e57130db34964922b7cf97debc22fc12047f3082",
+    35,
+    86
+  ],
+  "docs/evidence/recorded-runs/ambiguous-policy-and-expiry/receipt.json": [
+    "5c1dcd3463fddca4046aff5a7be490ab1526fde3f89d903dd8687b6ee8f9bf7f",
+    99
+  ],
+  "docs/evidence/recorded-runs/ambiguous-policy-only/receipt.json": [
+    "51d06797d02d863461f08e2c5fbf4b70f95bdf50279bdb58b0e132e91845d566",
+    83
+  ],
+  "docs/evidence/recorded-runs/brownfield/receipt.json": [
+    "af1cf14fce250f0e91810e5c0199454826c7e3856136420503f42ee7a1bef2f3",
+    68
+  ],
+  "docs/evidence/recorded-runs/greenfield/receipt.json": [
+    "f826f33b6387a1482cb37f8e7b615ebab93ee6ad082e729b3f4e9396557b1e71",
+    35,
+    83
+  ],
+  "docs/evidence/recorded-runs/greenfield/trace.json": [
+    "712f62592e301c1923fb27243d7b0ea172ebe59ac2fd78886dedc68207818dd5",
+    1
+  ],
+  "docs/evidence/scenarios-observed/ambiguous-policy-and-expiry/receipt.json": [
+    "6afb84d190781e3928157fc21b76a38a1bf3c78ce4bc761b605fd0ff10083f0f",
+    99
+  ],
+  "docs/evidence/scenarios-observed/ambiguous-policy-only/receipt.json": [
+    "82ff80a1c91d4c37846091e43318611c392e5c83f63e1eccdbd3d9c14472f0db",
+    83
+  ],
+  "docs/evidence/scenarios-observed/brownfield/receipt.json": [
+    "ceb97728798d832d95a2fe69e25f0baa784ef867db75beac0a2fd888afb4d651",
+    68
+  ],
+  "docs/evidence/scenarios-observed/greenfield/receipt.json": [
+    "88ca45f1c9c063f56e53585b5a533e7d9d8bf0cc1fe774c926cb30ff4c39b976",
+    35,
+    83
+  ],
+  "runner/test-run-contract.py": [
+    "66b2933b84c4f90ee88f1a63762608a30c16d7ec6a6d74b59b3c4211de2827b8",
+    11
+  ]
+}

@@ -56,12 +56,14 @@ def ask(system, data, receipts):
 def run(data, command, value):
     calls = data["calls"]
     brief = data["brief"]
+    prior = brief.get("supersedes", {})
     if command == "select-contract":
         flow.check(data["state"] == "awaiting-confirmation" and value == "labeled-links"
                    and not brief["password"], "Select the label contract before generation.")
         brief["contractProfile"] = value
         brief["contract"] = flow.contract(ROOT, brief)
         return
+    flow.check(len(calls) + prior.get("turns", 0) < 26, "Session turn limit reached.")
     if command == "confirm":
         flow.check(data["state"] == "awaiting-confirmation" and value == flow.sha(flow.encoded(brief))
                    and not brief["questions"], "Confirm exactly the latest answered brief.")
@@ -74,7 +76,7 @@ def run(data, command, value):
         questions = brief["questions"]
         flow.check(data["state"] == "clarifying" and questions)
         answers = flow.strings(value, len(questions), len(questions))
-        flow.check(len(brief["decisions"]) + len(answers) <= 24)
+        flow.check(prior.get("answers", 0) + len(brief["decisions"]) + len(answers) <= 24)
         for q, answer in zip(questions, answers):
             flow.check(not q["choices"] or answer in q["choices"])
             brief["decisions"].append({"question": q["question"], "answer": answer})

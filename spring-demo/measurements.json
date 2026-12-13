@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "command": "python3 -B spring-demo/run.py --offline --check --port 0",
+  "scenario": "policy-and-expiry with analytics v2",
+  "environment": {
+    "host": "Linux x86-64 (WSL)",
+    "network": "loopback only",
+    "jdk": "OpenJDK 21.0.13.1",
+    "maven": "3.9.12",
+    "database": "PostgreSQL 18.7",
+    "python": "3.14.4",
+    "git": "2.53.0"
+  },
+  "filesSha256": {
+    "run.py": "af796d2858609d2ee18a0e4c007663bd7200cd336604de43d118dda6d270fff9",
+    "smoke.py": "6c0f2e38e806d7ce2eab2d9de2411adf015d2830eb6df20d8c5d673be86310ff"
+  },
+  "scope": "Three separate native launches, each with a fresh database. Four HTTP clients repeatedly read one synthetic link. The timer excludes setup, warmup, click reconciliation and restart. Nearest-rank latency percentiles. Unsigned local observations only.",
+  "runs": [
+    {
+      "health": "UP",
+      "invalidUrlStatus": 400,
+      "createStatus": 201,
+      "headStatus": 302,
+      "warmupGets": 1,
+      "verifiedRedirects": 200,
+      "workers": 4,
+      "seconds": 0.1175,
+      "redirectsPerSecond": 1701.6,
+      "latencyMs": {
+        "p50": 1.896,
+        "p95": 4.421,
+        "p99": 5.684
+      },
+      "recordedClicks": 201,
+      "migrations": [
+        1,
+        2,
+        3
+      ],
+      "restart": "passed"
+    },
+    {
+      "health": "UP",
+      "invalidUrlStatus": 400,
+      "createStatus": 201,
+      "headStatus": 302,
+      "warmupGets": 1,
+      "verifiedRedirects": 200,
+      "workers": 4,
+      "seconds": 0.1213,
+      "redirectsPerSecond": 1648.2,
+      "latencyMs": {
+        "p50": 2.161,
+        "p95": 4.223,
+        "p99": 6.044
+      },
+      "recordedClicks": 201,
+      "migrations": [
+        1,
+        2,
+        3
+      ],
+      "restart": "passed"
+    },
+    {
+      "health": "UP",
+      "invalidUrlStatus": 400,
+      "createStatus": 201,
+      "headStatus": 302,
+      "warmupGets": 1,
+      "verifiedRedirects": 200,
+      "workers": 4,
+      "seconds": 0.107,
+      "redirectsPerSecond": 1869.1,
+      "latencyMs": {
+        "p50": 1.798,
+        "p95": 3.552,
+        "p99": 4.944
+      },
+      "recordedClicks": 201,
+      "migrations": [
+        1,
+        2,
+        3
+      ],
+      "restart": "passed"
+    }
+  ]
+}

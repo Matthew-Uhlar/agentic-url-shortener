@@ -136,13 +136,15 @@
     const title=document.querySelector("main h1");
     if(title){
       title.textContent="Tests";
-      title.after(el("p","Test the current shortener and experiment with rules. Run isolated candidate checks in the Workshop.","lede"));
+      const intro=el("p","Check sample rules and URLs here. For a proposed change, use ","lede");
+      intro.append(link("Engineering Access","/workspace"),".");title.after(intro);
+      $("session-title").textContent="Links you added to Tests";
     }
     const brand=document.querySelector("header strong");
     if(brand)brand.textContent="Agentic URL Shortener";
     const subtitle=document.querySelector("header span");
     if(subtitle)subtitle.textContent="Private engineering workspace";
-    // The legacy suite binds its tab controls after platform.js.
+    // Select the Tests panel whenever this page is loaded.
     document.addEventListener("DOMContentLoaded",()=>$("rules-tab")?.click(),{once:true});
   }
   if($("login"))$("login").addEventListener("submit",async e=>{
@@ -253,6 +255,11 @@
         const a=link(location.origin+path,path);a.target="_blank";a.rel="noopener noreferrer";$("link-result").replaceChildren(a);
         const expiry=new Date(r.headers.get("Link-Expires-At"));
         message("product-status","Short link created. Expires "+expiry.toLocaleString()+".");
+        const copy=button("Copy link",async()=>{
+          try{await navigator.clipboard.writeText(a.href);copy.textContent="Copied";}
+          catch{message("product-status","Select the link and copy its address from the browser menu.");}
+        });
+        $("link-result").append(copy);
         const note=r.headers.get("Link-Message");
         if(note){
           try{$("link-result").append(el("p",decodeURIComponent(note)));}catch{/* A malformed note cannot invalidate a created link. */}
@@ -270,7 +277,21 @@
                 "HTTP "+info.status+" · Destination unavailable or different.";
             }catch{report.textContent="Could not check this link.";}
           });
-          $("link-result").append(el("p","Check where it goes without opening the destination."),check,report);
+          const add=button("Add to Tests",()=>{
+            if(ticket!==linkRequest || !sessionUnchanged() || invalidated)return;
+            try{
+              if(sessionStorage.getItem("workspace.account.v1")!==pageSession.id){
+                cleanBrowserState();sessionStorage.setItem("workspace.account.v1",pageSession.id);
+              }
+              const key="reviewer.sessionLinks.v1",items=JSON.parse(sessionStorage.getItem(key)||"[]");
+              const record={code:path.slice(3),destination};
+              if(!Array.isArray(items)||!destination.startsWith("https://"))throw Error();
+              sessionStorage.setItem(key,JSON.stringify([...items.filter(i=>i?.code!==record.code),record]));
+              location.assign("/rules#stream-title");
+            }catch{report.textContent="Could not save this link in this tab. Copy it into Test your URLs instead.";}
+          });
+          const tools=el("div",undefined,"actions");tools.append(check,add);
+          $("link-result").append(el("p","Check the redirect without visiting the destination. Add to Tests saves this example in this tab."),tools,report);
         }
       }catch(e){if(ticket===linkRequest)message("product-status",e.message,true);}
     });
@@ -298,22 +319,22 @@
     try{
       const reports=await api("/api/rules/history");
       if(!sessionUnchanged()||invalidated)return;
-      panel.replaceChildren(el("h3","Compare recent rule runs"),
-        el("p","Your six most recent fixed-suite runs on this server. Candidate tests appear separately in Workshop."));
-      if(!reports.length)panel.append(el("p","Run the checks above to start a comparison."));
+      panel.replaceChildren(el("h2","Run history"),
+        el("p","Compare your last six rule checks. Open a run to see what changed."));
+      if(!reports.length)panel.append(el("p","Open Rule checks and run the first set of tests to start a comparison."));
       for(const [index,r] of reports.entries()){
         const body=el("div"),previous=reports[index+1];
         const failed=r.suites.flatMap(t=>t.checks.filter(c=>!c.passed));
-        facts(body,[["Cutoff",r.rules.cutoff],["Boundary",r.rules.boundary],["Host",r.rules.host||"Any"],
-          ["Executed / reused",r.executedChecks+" / "+r.reusedChecks],
-          ["Changed inputs",r.changed.join(", ")||"No change"]]);
+        facts(body,[["Expiration time",r.rules.cutoff+" UTC"],["At that time",r.rules.boundary==="at"?"Expire the link":"Keep redirecting"],["Allowed domain",r.rules.host||"Any"],
+          ["Checks",r.executedChecks+" ran this time · "+r.reusedChecks+" reused"],
+          ["Changed inputs",r.changed.map(k=>({host:"Allowed domain",cutoff:"Expiration time",boundary:"At expiration"})[k]||k).join(", ")||"No change"]]);
         if(previous){
           const old=previous.suites.flatMap(t=>t.checks),checks=r.suites.flatMap(t=>t.checks);
           const changes=checks.filter((c,j)=>c.actual!==old[j]?.actual||c.passed!==old[j]?.passed);
           body.append(el("p",changes.length+" results changed since run "+previous.run+"."));
-          list(body,"Changed results",changes.map(x=>x.name+" · expected "+x.expected+" · actual "+x.actual));
+          list(body,"Changed results",changes.map(x=>x.name+" · expected "+(window.reviewerStatusLabel(x.expected)||"no destination")+" · actual "+(window.reviewerStatusLabel(x.actual)||"no destination")));
         }
-        list(body,"Failures",failed.map(x=>x.name+" · expected "+x.expected+" · actual "+x.actual));
+        list(body,"Failures",failed.map(x=>x.name+" · expected "+(window.reviewerStatusLabel(x.expected)||"no destination")+" · actual "+(window.reviewerStatusLabel(x.actual)||"no destination")));
         panel.append(expandable("Run "+r.run+" · "+(r.passed?"passed":"failed")+" · "+r.totalChecks+" checks",body));
       }
     }catch{panel.textContent="Rule history unavailable. Refresh after signing in.";}
@@ -658,7 +679,7 @@
     message("method-hint",ai?
       "Describe what you want in your own words. Generate & test asks Claude once. Answer open questions before implementation.":
       mode.value==="personal"?
-      "The offline planner uses templates. Try one rule below, adjust a click limit (1–100,000), or set lifetime (1–1,440 minutes) and storage (1–2,048 links).":
+      "Choose an example or type a rule. The offline planner supports 1–100,000 clicks, 1–1,440 minutes and 1–2,048 links.":
       "Choose a lifetime of 1–1,440 minutes, a limit of 1–2,048 links, or both.");
     if(ai&&(!billingConfirmed||aiStopped))message("method-hint",
       (aiStopped?"Anthropic requests are stopped.":reviewerAI?"Anthropic spending permission is unconfirmed.":"Anthropic is disconnected.")+
@@ -730,7 +751,7 @@
       const p=plan.policy;
       check("Expiration","Links expire exactly at "+lifetime(p.minutes)+".",true);
       check("Capacity","Accepted "+capacity(p.capacity)+". Refused the next link without evicting a valid one.",true);
-      check("Redirects","Valid links returned 302. Unknown codes returned 404.",true);
+      check("Redirects","Valid links redirected (302). Unknown links were not found (404).",true);
       check("Safety","Blocked HTTP input and unsafe stored destinations.",true);
     }else check("Link behavior",built?"The full contract did not pass. Individual results are unavailable.":"Skipped because the build did not finish.",false);
     const technical=el("div");
@@ -825,11 +846,12 @@
     if(verification.steps?.length)output.append(el("p","Completed steps · "+verification.steps.join(" → ")));
     function group(title,rows,reason){
       if(!rows?.length&&!reason)return;
-      output.append(el("h3",title));
+      output.append(el("h3",title+(rows?.length?" · "+rows.filter(c=>c.passed).length+" of "+rows.length+" passed":"")));
       if(reason)output.append(el("p",reason));
       const checks=el("ul",undefined,"rule-checks");
-      for(const check of rows||[]){
+      for(const check of [...(rows||[])].sort((a,b)=>Number(a.passed)-Number(b.passed))){
         const item=el("li"),details=el("details"),summary=el("summary");
+        details.open=!check.passed;
         summary.append(el("span",check.name),el("strong",check.passed?"Passed":"Failed",check.passed?"success":"error"));
         details.append(summary,el("h3","Expected"),el("pre",safeText(check.expected)),
           el("h3","Actual"),el("pre",safeText(check.actual)));
@@ -1126,7 +1148,7 @@
       if(!data.proposals.length)listNode.append(el("p","No requirements yet."));
       message("proposal-status","");
       if(row){displayProposal(row,state);markDraft();}
-      else $("proposal-detail").append(el("p","Submit a requirement to compare current and proposed settings. You decide whether to run it.","muted"));
+      else $("proposal-detail").append(el("p","Start with a rule or a code change. Any questions will appear here before you decide whether to continue.","muted"));
     }catch(error){if(version===proposalVersion)message("proposal-status",error.message,true);}
   }
   async function saveProposal(data){
@@ -1197,6 +1219,7 @@
     const r=d.record,t=r.trace,b=t.binding,brief=r.brief,plan=r.plan;
     const rejected=d.state==="rejected";
     const signed=d.state==="approved"||d.state==="promoted"||(rejected&&t.approvals.length===2);
+    requireDesk(deskJSON(brief.supersedes??null)===deskJSON(pin.prior??null));
     const states={"owner-review":"AWAITING_OWNER_APPROVAL",approved:"APPROVED",promoted:"PROMOTED",rejected:"REJECTED"};
     requireDesk(t.state===states[d.state] && t.scenario===pin.profile && pin.request===r.request &&
       r.reviewKeys.owner===pin.ownerKey && r.reviewKeys.technical===pin.technicalKey && pin.ownerKey!==pin.technicalKey &&
@@ -1250,6 +1273,7 @@
       offline:[-1,"No operator connected. You can still explore the recorded runs below."],
       occupied:[-1,"The operator is handling another request. This page will check again."],
       ready:[-1,"Operator connected. Review how this run works before sending anything."],
+      superseding:[0,"Ending the previous run before reviewing the revised request…"],
       interpreting:[0,"The operator is interpreting the requirement. Implementation has not started."],
       clarifying:[0,"Answer the open questions before code is generated."],
       "awaiting-confirmation":[1,"Check the scope and acceptance criteria before continuing."],
@@ -1352,11 +1376,61 @@
         el("p",recorded?"Use the exact label example. Answers and code come from a saved run. The worker repeats the checks and both reviews. No model call is made.":
           d.method==="synthetic"?"This connection supplies test responses. No live inference is performed.":
           "With separate operator consent, Codex receives your request and answers, then the confirmed brief and sample project. Each call uses the operator’s signed-in allowance. Enter synthetic data only."),
-        el("p","Keep this tab open and signed in. Your private signing key stays in this tab and is lost on reload or exit. Each connection handles one run. Only a separate worker runs generated code. Promotion is isolated."),
+        el("p","Keep this tab open and signed in. Your private signing key stays in this tab and is lost on reload or exit. Code runs in a separate test environment. Promotion updates a temporary Git copy only."),
         el("h3","Requirement from the form above"),preview,actions(example,control("edit","Edit requirement",()=>field.focus())),
         pick,el("p","Password protection uses dedicated checks. General checks cover compatibility. Other behavior needs independent acceptance tests.","muted"),
         actions(start));
       field.oninput=()=>{preview.textContent=field.value.trim()||"Enter a requirement in the field above.";};
+    }
+    function reviseControls(d,parent){
+      if(d.method!=="operator" || !d.canRevise || !["owner-review","approved"].includes(d.state))return;
+      const form=el("form"), label=el("label","Updated requirement");
+      const input=el("textarea");input.id="desk-revision";input.rows=4;input.required=true;
+      input.maxLength=2000;input.value=d.request;label.append(input);
+      const choice=el("select");choice.id="desk-revision-profile";
+      choice.append(new Option("General change · compatibility checks","source-change"),
+        new Option("Public labels · compatibility and label checks","labeled-links"));
+      choice.value=d.profile==="labeled-links"?d.profile:"source-change";
+      const checks=el("label","Which checks should run?");checks.append(choice);
+      const submit=el("button","Replace this request");submit.id="desk-revise";submit.type="submit";
+      form.append(el("p","Describe the complete new request. This ends the current run. Its approvals cannot be reused. You can make one revision here."),label,checks,submit);
+      form.onsubmit=event=>{
+        event.preventDefault();
+        const request=input.value.trim(),profile=choice.value;
+        if(!request || request===d.request){problem("Update the request before starting a new review.");input.focus();return;}
+        if(!confirm("End this run and start a new review? Both reviews must pass again before promotion."))return;
+        send(d,"revise",async()=>{
+          await verifyDesk(d,pin);
+          requireDesk(live() && shown===d && pin.key);
+          const t=d.record.trace,evidence=t.binding.evidenceSha256;
+          // Keep the existing pin until the server confirms the old run was retired.
+          pin.next={request,profile:/\b(?:passwords?|passphrases?|passcodes?)\b/i.test(request)?"protected-links":profile,
+            prior:{run:t.run,evidenceSha256:evidence,recordSha256:await deskHash(deskJSON(d.record)+"\n"),
+              request:d.request,profile:d.profile,criteria:d.brief.criteria,approvals:t.approvals.map(a=>a.role),
+              paths:d.plan.tasks.flatMap(task=>task.targetPaths).sort(),answers:d.brief.decisions.length,turns:d.record.calls.length}};
+          return {request,profile,evidence};
+        });
+      };
+      parent.append(expandable("Change the requirement before promotion",form));
+    }
+    function revisionHistory(d){
+      const prior=d.history?.[0];
+      if(!prior)return;
+      const history=el("div");
+      history.append(el("p",prior.request,"request"));
+      list(history,"Previous acceptance criteria",prior.criteria);
+      facts(history,[["Previous run",prior.run],["Previous evidence",prior.evidenceSha256],
+        ["Reviews to repeat",prior.approvals.join(", ")]]);
+      box.append(el("p","Revision 2 · The previous run stopped. Its approvals no longer apply.","note"),
+        expandable("See the original request and review",history));
+      if(d.scopeDelta){
+        const changes=el("div"),delta=d.scopeDelta;
+        for(const [title,items] of [["New criteria",delta.addedCriteria],["Removed criteria",delta.removedCriteria],
+          ["New files in scope",delta.addedPaths],["Files no longer in scope",delta.removedPaths],["Files still in scope",delta.retainedPaths]]){
+          if(items?.length)list(changes,title,items);
+        }
+        if(changes.childElementCount)box.append(expandable("What changed in this revision",changes));
+      }
     }
     function questions(d){
       const form=el("form");
@@ -1392,7 +1466,7 @@
     function showBrief(d,mine){
       const b=d.brief;
       if(!b)return;
-      if(b.summary)box.append(el("h3","Interpreted scope"),el("p",b.summary));
+      if(b.summary)box.append(el("h3","What the system understood"),el("p",b.summary));
       if(b.decisions?.length)facts(box,b.decisions.map(a=>[a.question,a.answer]));
       if(d.state==="clarifying" && mine)questions(d);
       if(b.questions?.length)return;
@@ -1404,6 +1478,7 @@
           actions(control("confirm",d.method==="recorded"?"Confirm and verify recorded code":"Confirm and generate",()=>{
             send(d,"confirm",async()=>{
               requireDesk(b.request===pin.request && b.mode==="operator" &&
+                deskJSON(b.supersedes??null)===deskJSON(pin.prior??null) &&
                 deskJSON(b.decisions)===deskJSON(pin.answers) && !b.questions.length &&
                 await deskHash(deskJSON(b)+"\n")===d.digest);
               pin.digest=d.digest;
@@ -1427,12 +1502,12 @@
             expandable("Files",el("pre",task.targetPaths.join("\n"))));
           tasks.append(row);
         }
-        box.append(el("h3","Implementation plan"),tasks);
+        box.append(expandable("Implementation plan · "+d.plan.tasks.length+" tasks",tasks));
         list(box,"Impact",d.plan.impact);
       }
       if(!d.record)return;
       const r=d.record,t=r.trace,b=t.binding;
-      box.append(el("h3","Worker results"));
+      box.append(el("h3","Test results for this version"));
       facts(box,[["Checks",r.checks.passed+" of "+r.checks.total+" passed"],
         ["Tested commit",b.candidateCommit],["Evidence SHA-256",b.evidenceSha256]]);
       const detail=el("div");
@@ -1455,6 +1530,7 @@
         await verifyDesk(d,pin);
         if(!live()||shown!==d)return;
         status.className="success";
+        reviseControls(d,parent);
         if(d.state==="rejected"){
           status.textContent="Signed rejection verified. Nothing was promoted.";
           pin.key=null;
@@ -1527,10 +1603,17 @@
           if(confirm("Stop further handoffs? An already dispatched model call, build or check can finish."))send(d,"stop");
         })));
       }
+      if(d.state==="superseding")return;
+      if(pin?.next && d.iteration===2 && pin.id===d.id && d.request===pin.next.request &&
+          d.profile===pin.next.profile && deskJSON(d.history)===deskJSON([pin.next.prior])){
+        const {id,ownerKey,technicalKey,method,key}=pin;
+        pin={id,ownerKey,technicalKey,method,key,...pin.next,answers:[]};
+      }
       const mine=pin && pin.id===d.id && pin.ownerKey===d.ownerKey && pin.technicalKey===d.technicalKey &&
         pin.method===d.method && pin.request===d.request && pin.profile===d.profile;
       if(!mine)box.append(el("p","This tab does not hold the matching signing key. Continue in the original tab. If it closed, stop this run and ask the operator for a new connection.","error"));
-      box.append(el("h3","Original request"),el("p",d.request,"request"));
+      revisionHistory(d);
+      box.append(el("h3",d.iteration===2?"Updated request":"Original request"),el("p",d.request,"request"));
       showBrief(d,mine);showWork(d);
       if(mine && ["owner-review","approved","promoted","rejected"].includes(d.state)){
         const gate=el("div",undefined,"note");box.append(gate);void review(d,gate);
@@ -1565,7 +1648,7 @@
         "The password example uses recorded code. "+(sourceCaps.engineAvailable?
         "The worker verifies confirmed changes in isolation.":"You can inspect the plan here. The execution worker is offline.");
       if(sourceCaps.desk===true)$("source-help").textContent=
-        "Plan locally or open the connected workflow to check operator availability. The password example uses recorded code.";
+        "For a code change, plan here or connect to an operator. The password example uses saved code.";
     }catch{message("proposal-status","Source planning is unavailable in this session.",true);}
   }
   function startSource(sample){
@@ -1820,7 +1903,7 @@
     }
     if($("rules-panel")){
       const panel=el("section");panel.id="rule-history";
-      $("draft").after(panel);void ruleHistory();
+      $("view-history").hidden=false;$("test-history").append(panel);void ruleHistory();
     }
     if(protectedPage)document.querySelector("main").hidden=false;
     if($("intake")){

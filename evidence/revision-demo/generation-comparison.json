@@ -1,0 +1,78 @@
+{
+  "modelTurns": 8,
+  "reusesInterpretation": true,
+  "proposals": {
+    "revision-1": {
+      "newTurns": 3,
+      "requestSha256": "6fef6de5589861db83d126e9bc68d0544f73bee899c80bcf84dd04eb354baaf5",
+      "responseSha256": "5e56f609185a5cf24c34f1962325325c8ee6840fae755958d7816e33888a0ff0",
+      "patchSha256": "3fa373e2b75cfbbd767853d246c9a4d2c3fa52fc42af5051e89f385a637e0431",
+      "compatibilityPassed": 30,
+      "checkpoint": "AWAITING_OWNER_APPROVAL",
+      "verification": {
+        "receiptSha256": "fcab22b60368901e88b357e007f83264646513f06380bf9d898475b898a6cec8",
+        "candidateSha256": "6f9833f7de27ed288814fb82762c3601017e7ee8c3ae224459ec0584e13b7283",
+        "patchSha256": "3fa373e2b75cfbbd767853d246c9a4d2c3fa52fc42af5051e89f385a637e0431",
+        "compatibilityPassed": 30,
+        "moduleTests": {
+          "run": 150,
+          "errors": 0,
+          "skipped": 0,
+          "failures": 0
+        }
+      }
+    },
+    "repeat": {
+      "newTurns": 1,
+      "requestSha256": "6fef6de5589861db83d126e9bc68d0544f73bee899c80bcf84dd04eb354baaf5",
+      "responseSha256": "88a7e969a39f700ad1f680ea58dd9fecc92f466d5f16f9622868a208af754a49",
+      "patchSha256": "2580a89c9c23810d3b2fdaeb27c0942d2796c4c3bd7881ff51b2b310c721d478",
+      "compatibilityPassed": 30,
+      "checkpoint": "AWAITING_TECHNICAL_REVIEW"
+    },
+    "revision-2": {
+      "newTurns": 4,
+      "requestSha256": "c1a0a6e907a67e3379ebb68c66a20364f26662db737d3f2d55aabc3f8ba6d025",
+      "responseSha256": "7506ac685e72723f2b5c733493b9c283281d44baa68f9face5ee819ec37b936b",
+      "patchSha256": "f11260b0220501793a7570b2b2d460ad43b1b23efb9106b1a52cd5478ad089f4",
+      "compatibilityPassed": 30,
+      "checkpoint": "PROMOTED",
+      "verification": {
+        "receiptSha256": "3faba8a7a88616dbe5fa440b6fab01b188a68f30de5753641ea68bb81591c936",
+        "candidateSha256": "31ff05b47eb6d98871cccbec68318cc55ff30002e59d665051f7424dfdb909e5",
+        "patchSha256": "f11260b0220501793a7570b2b2d460ad43b1b23efb9106b1a52cd5478ad089f4",
+        "compatibilityPassed": 30,
+        "moduleTests": {
+          "run": 154,
+          "errors": 0,
+          "skipped": 0,
+          "failures": 0
+        }
+      }
+    }
+  },
+  "independentRerun": {
+    "receiptSha256": "7fbd5e9bbd7c31927779a9258c112eaf777bfed1b4d8c1c5cc23237b0d6e0d0e",
+    "candidateSha256": "31ff05b47eb6d98871cccbec68318cc55ff30002e59d665051f7424dfdb909e5",
+    "patchSha256": "f11260b0220501793a7570b2b2d460ad43b1b23efb9106b1a52cd5478ad089f4",
+    "compatibilityPassed": 30,
+    "moduleTests": {
+      "run": 163,
+      "errors": 0,
+      "skipped": 0,
+      "failures": 0
+    },
+    "additionalTests": [
+      "acceptsHttpAndHttpsWithoutCreatingLinks",
+      "distinguishesInvalidJsonFromInvalidDestinations",
+      "onlyExplicitCreationAllocatesACodeAndExistingRedirectsRemainIntact",
+      "preservesTheRequestByteLimit",
+      "preservesTheUrlLengthBoundary",
+      "rejectsMissingAndInvalidDestinationsLikeCreation",
+      "schemeControlsTheFlagAndOnlyTheParsedHostIsReturned",
+      "unexpectedValidatorFailureIsSanitized",
+      "unparseableHostDoesNotLeakTheInputOrStoreAnything"
+    ],
+    "testSha256": "4ed16e25549587974c3f8f8faa189d5a679d4d477cfc6335092d7b91e4f81522"
+  }
+}

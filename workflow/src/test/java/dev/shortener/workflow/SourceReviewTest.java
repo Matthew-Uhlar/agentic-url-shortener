@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 class SourceReviewTest {
     private final UUID id = UUID.randomUUID();
 
-    private static String publicHex(KeyPair keys) {
+    static String publicHex(KeyPair keys) {
         byte[] der = keys.getPublic().getEncoded();
         return HexFormat.of().formatHex(der, der.length - 32, der.length);
     }

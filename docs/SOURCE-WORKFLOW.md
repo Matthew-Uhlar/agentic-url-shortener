@@ -1,6 +1,6 @@
 # From a request to a tested source change
 
-For the latest website demonstration, [download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v2/Agentic-URL-Shortener-Reviewer.zip) and open `Evidence/Review.html` → **Live workflow**. The model asked four questions about validating a URL before link creation. The owner signed the tested revision in the browser. The operator promoted it to disposable Git storage at the owner’s direction. The live API stayed unchanged.
+For the latest website demonstration, [download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/latest/download/Agentic-URL-Shortener-Reviewer.zip) and open `Evidence/Review.html` → **Live workflow**. The model asked four questions about validating a URL before link creation. The owner signed the tested revision in the browser. The operator promoted it to disposable Git storage at the owner’s direction. The live API stayed unchanged.
 
 This walkthrough covers the earlier label change and the local planning exercises. The [connected workflow](SOURCE-DESK.md) explains how a separate operator and worker participate in browser review. Return to the [project overview](../README.md) for the guide, release notes and checksums.
 
@@ -15,7 +15,7 @@ This walkthrough covers the earlier label change and the local planning exercise
 | [Independent contract](../scenarios/labeled-links/requirement.md) and [checks](../scenarios/contract-lib/label_checks.py) | A separate agent wrote the checks without the candidate. The isolated worker passed the module tests, 30 compatibility checks and five feature checks. The scheduler recorded a security scan and release readiness. |
 | [Review and release](evidence/publication/source-proof.json) | The technical reviewer checked the implementation and verified that the reviewed and tested patches produce the same Git tree. **All 15 tasks completed.** Two signed decisions authorized promotion of the tested commit to a disposable Git target. The post-promotion smoke test passed. The worker refused invalid signatures and stale evidence at both gates. |
 
-The test answers set a creation-only public field with 1–40 Unicode code points after trimming. Invalid values fail with HTTP 400 before storage. The independent verifier checks edge cases including 40 supplementary characters, duplicate labels, old clients and restart. In a local Workshop, choose **See source verification** for a shorter view of the run.
+The test answers set a creation-only public field with 1–40 Unicode code points after trimming. Invalid values fail with HTTP 400 before storage. The independent verifier checks edge cases including 40 supplementary characters, duplicate labels, old clients and restart. In a local Workshop, choose **View code and tests** for a shorter view of the run.
 
 ### Verify the evidence offline
 
@@ -31,7 +31,7 @@ The verifier recomputes the confirmed brief, plan, contract and patch digests, c
 
 ## Try the example without a model
 
-Start the [local Workshop](../README.md#local-workshop), sign in with your new account, and open **Engineering Access**. Choose **See source verification**. Below the label result, the [two earlier examples](evidence/publication/source-workflow.json) show 17 completed tasks and 34 verified contract checks for password protection, then 14 tasks and 30 compatibility checks for a second requirement. Both reached isolated promotion and passed smoke testing. The first proposal was recorded and the second used a simulated model response. The worker, builds, database and verification were real. Both examples used simulated review decisions.
+Start the [local Workshop](../README.md#local-workshop), sign in with your new account, and open **Engineering Access**. Choose **View code and tests**. Below the label result, the [two earlier examples](evidence/publication/source-workflow.json) show 17 completed tasks and 34 verified contract checks for password protection, then 14 tasks and 30 compatibility checks for a second requirement. Both reached isolated promotion and passed smoke testing. The first proposal was recorded and the second used a simulated model response. The worker, builds, database and verification were real. Both examples used simulated review decisions.
 
 1. Select **Try password protection**. The recorded request is “Add password-protected short links.” Never enter an actual password.
 2. Answer the four questions about coverage, visibility, unlocking and limits. No option is selected in advance. To follow the tested example, choose optional protection for new links, hidden metadata, one redirect per unlock and five attempts per minute with 12–128 characters. Different choices pause for a matching contract.
@@ -39,7 +39,7 @@ Start the [local Workshop](../README.md#local-workshop), sign in with your new a
 4. With a trusted worker, open **Inspect execution and review gates**. Review the bound patch and contract results. The technical decision, owner decision and isolated promotion are separate simulations. The target is a disposable Git repository. The public shortener stays unchanged. Without a worker, the screen stops at a plan.
 5. Choose **Change this scope** to reopen the questions. This retires the old submission and creates a linked revision. A superseded brief cannot be approved or promoted through the workspace. A completed isolated promotion remains a historical fact.
 
-For an example of replanning **within one persisted run**, choose **Explore two revisions**. Add expiration after reviewing destination policy. The recorded run retains work, adds a task and rejects the old approval.
+For an example of replanning **within one persisted run**, choose **Compare two versions**. Add expiration after reviewing destination policy. The recorded run retains work, adds a task and rejects the old approval.
 
 ## Enter a different requirement
 

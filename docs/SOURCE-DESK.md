@@ -1,6 +1,6 @@
 # Review a connected source change
 
-**Watch the completed website run.** [Download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v2/Agentic-URL-Shortener-Reviewer.zip), extract it and open `Evidence/Review.html` → **Live workflow**. You can inspect the URL-validation request, four clarifications, exact patch and approval without a live session. The owner signed the tested revision in the browser. The operator promoted it to disposable Git at the owner’s direction. The shared shortener stayed unchanged.
+**Watch the completed website run.** [Download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/latest/download/Agentic-URL-Shortener-Reviewer.zip), extract it and open `Evidence/Review.html` → **Live workflow**. You can inspect the URL-validation request, four clarifications, exact patch and approval without a live session. The owner signed the tested revision in the browser. The operator promoted it to disposable Git at the owner’s direction. The shared shortener stayed unchanged.
 
 **Compare the earlier label runs.** [Verify both records locally](../README.md#verify-the-signed-result). The [original run](evidence/publication/source-proof.json) used fresh model output and an owner-authorized signature delegated in chat. The [browser rehearsal](evidence/publication/desk-proof.json) used the saved proposal and two synthetic decisions. Each run had its own verification and promotion.
 
@@ -12,7 +12,7 @@
 
 ## Browser walkthrough
 
-Have the operator and reviewers ready before starting. Browser polling does not extend the 30-minute idle timeout. A connection lasts at most one hour from operator attachment. Once verification reaches the review stage, the worker allows 18 minutes 20 seconds for both reviews and the final promotion instruction.
+Have the operator and reviewers ready before starting. Browser polling does not extend the 30-minute idle timeout. A connection lasts at most one hour from operator attachment. Both versions share a time and attempt limit. A replacement does not reset the clock.
 
 These steps require a configured gateway, an administrator and an available operator. For setup, see [operator prerequisites](#operator-prerequisites).
 
@@ -22,7 +22,15 @@ These steps require a configured gateway, an administrator and an available oper
 4. Inspect the task dependencies, exact patch, test totals and review details. After the technical reviewer signs, the browser verifies the technical decision and evidence against the confirmed brief. Review the patch and choose a signed approval or rejection.
 5. Only after both approvals, **Promote isolated change** applies this revision to a disposable Git target and runs a smoke test. The running shortener stays unchanged. Download the record and patch, inspect them for sensitive data and [verify the signatures](../README.md#verify-the-signed-result) using the downloaded `record.json` and `candidate.patch` as the `--record` and `--patch` inputs to `source_review.py verify`.
 
-Keep the original tab open and signed in. Its private Ed25519 key is non-extractable and remains in memory. Closing or refreshing the tab loses it. Stop and ask the operator for another connection if a new key is needed. Each connection handles one run. Stopping prevents further handoffs. A model call, build or check already dispatched can finish.
+Keep the original tab open and signed in. Its private Ed25519 key is non-extractable and remains in memory. Closing or refreshing the tab loses it. Stop and ask the operator for another connection if a new key is needed. Each connection handles one request and up to one scope revision. Stopping prevents further handoffs. A model call, build or check already dispatched can finish.
+
+## Change the requirement before promotion
+
+On a gateway and worker running this source revision, use **Replace this request** once during owner review or after owner approval. Describe the complete new scope and choose the acceptance checks. This option requires a fresh operator session. It is unavailable during recorded rehearsals.
+
+The worker retires the earlier run before requesting a new interpretation. The same browser session keeps the history. The replacement uses a separate graph because the original input and plan are immutable. Earlier decisions cannot authorize promotion. Check the new questions, compare criteria and file paths, then confirm the revised brief. The worker rebuilds from the trusted baseline, reruns checks and requires both decisions again. A stopped or failed replacement leaves the old run retired.
+
+Read the [hostname and HTTPS exercise](../evidence/revision-demo/README.md) for the exact before and after patches, an independent test suite and a second generation from the same prompt. This local exercise used the operator adapter and worker directly.
 
 ## Operator prerequisites
 

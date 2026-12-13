@@ -1,0 +1,5 @@
+# CPython 3.13 on x86-64 Linux. Install alongside the Workshop's hash-locked requirements.
+--require-hashes
+--only-binary :all:
+cryptography==51.0.1 --hash=sha256:da039a0be9bf0d9f45d9993dc73335791f254049fb0acedf83b8af86d6dd99d4
+ruff==0.15.0 --hash=sha256:bcbca3d40558789126da91d7ef9a7c87772ee107033db7191edefa34e2c7f1b4

@@ -1,6 +1,6 @@
 # Engineering review
 
-[Download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v2/Agentic-URL-Shortener-Reviewer.zip) · [Four-page guide](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/download/reviewer-v2/Agentic-URL-Shortener-Guide.pdf) · [Local setup](../README.md#pick-a-starting-point)
+[Download the reviewer ZIP](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/latest/download/Agentic-URL-Shortener-Reviewer.zip) · [Four-page guide](https://github.com/Matthew-Uhlar/agentic-url-shortener/releases/latest/download/Agentic-URL-Shortener-Guide.pdf) · [Local setup](../README.md#pick-a-starting-point)
 
 **Start with the saved website session.** Extract the ZIP, open `Evidence/Review.html` and select **Live workflow**. You can inspect each decision without running code. For hands-on verification, [run the two graph tests](../README.md#run-the-graph) against a disposable database.
 
@@ -55,6 +55,14 @@ These four recorded builds used predefined patches and simulated approvals. Each
 The brownfield prediction identified the existing files that changed but missed new names and the migration location. Recording clicks asynchronously protects redirect latency, but a crash can lose queued events. [Analytics v2](../scenarios/analytics-v2/README.md) corrects HEAD counting and referrer filtering. The historical traces describe the earlier behavior.
 
 In a [separate replan](evidence/publication/replan-observed.json), the workflow kept the original request, added expiration, reran affected tasks and refused the old approval. The contract grew from 75 to 80 checks. This was a controlled replay with simulated decisions. The website session did not change scope after approval.
+
+## Checks on this edition
+
+The [revised hostname example](../evidence/revision-demo/README.md) uses new model output and a real isolated worker. It compares two generations from the same input, then changes the request before promotion. Unlike the replay above, this creates a linked run with a fresh plan and stops the earlier one. It used the operator tools directly. The recorded website session remains a separate example.
+
+The [Spring launcher](../spring-demo/README.md) starts a local service, applies three migrations and exposes a health check. Three short loopback trials each sent 200 timed redirects using four clients. Each showed 201 recorded clicks including warm-up and retained the data after the application restarted. Measured p95 latency ranged from 3.55 to 4.42 ms. This tests a local setup, with no claim about production load or uptime.
+
+The [manual CI workflow](../.github/workflows/reviewer-checks.yml) builds and tests the application. Its [security checks](../review-ci/README.md) cover selected Python rules, possible secrets in the exported source, packaged dependencies and the application image. The workflow requests a signed report after passing checks. These are separate from the per-change policy checks and from the historical signatures.
 
 ## Recovery and timing
 

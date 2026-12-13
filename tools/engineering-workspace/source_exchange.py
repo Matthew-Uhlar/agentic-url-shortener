@@ -40,5 +40,8 @@ def read_json(path, limit):
 
 def available(directory, deadline):
     validate(directory)
+    if directory.name == "revision-2":
+        validate(directory.parent)
+        check(not os.path.lexists(directory.parent/"cancel.json"), "The operator stopped this session.")
     check(time.monotonic() < deadline and not os.path.lexists(directory/"cancel.json"),
           "The operator stopped this run or its deadline expired.")

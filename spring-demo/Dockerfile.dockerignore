@@ -1,0 +1,11 @@
+**
+!scenarios/analytics-v2/build.py
+!scenarios/analytics-v2/analytics.patch
+!scenarios/analytics-v2/expiry-test.patch
+!scenarios/greenfield-shortener-core/replay/tasks/*.json
+!scenarios/brownfield-click-analytics/replay/tasks/*.json
+!scenarios/ambiguous-safer-links/replay/answers/policy-and-expiry/tasks/*.json
+!docs/evidence/scenarios-observed/greenfield/receipt.json
+!docs/evidence/scenarios-observed/brownfield/receipt.json
+!docs/evidence/scenarios-observed/ambiguous-policy-and-expiry/receipt.json
+!docs/shortener/API-CONTRACT.md

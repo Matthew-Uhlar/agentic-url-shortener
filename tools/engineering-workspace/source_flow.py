@@ -141,13 +141,43 @@ def contract(root, brief):
     return path.read_text("utf-8")
 
 
+def previous_scope(record):
+    """Bind the replacement to the exact earlier review, never to its authority."""
+    trace = record["trace"]
+    return {"run": trace["run"], "evidenceSha256": trace["binding"]["evidenceSha256"],
+            "recordSha256": sha(encoded(record)), "request": record["brief"]["request"],
+            "criteria": record["brief"]["criteria"], "profile": trace["scenario"],
+            "paths": sorted(path for task in record["plan"]["tasks"] for path in task["targetPaths"]),
+            "approvals": [decision["role"] for decision in trace["approvals"]],
+            "turns": len(record["calls"]), "answers": len(record["brief"]["decisions"])}
+
+
+def scope_delta(brief, plan=None):
+    if "supersedes" not in brief:
+        return {}
+    prior = brief["supersedes"]
+    old, new = set(prior["criteria"]), set(brief["criteria"])
+    delta = {"addedCriteria": sorted(new - old), "removedCriteria": sorted(old - new)}
+    if plan is not None:
+        old = set(prior["paths"])
+        new = {path for task in plan["tasks"] for path in task["targetPaths"]}
+        delta.update(addedPaths=sorted(new - old), removedPaths=sorted(old - new), retainedPaths=sorted(new & old))
+    return delta
+
+
 def interpret(root, brief, *, infer=None):
     pending = []
     if brief["password"] and not brief["decisions"]:
         pending = [{"question": q, "choices": opts} for q, opts in DECISIONS]
     if brief["mode"] in ("local", "operator"):
-        result = (infer or model)(INTERPRET, {"request": brief["request"], "answered": brief["decisions"],
-                                   "alreadyAsking": pending, "files": list(context(root))})
+        prompt = {"request": brief["request"], "answered": brief["decisions"],
+                  "alreadyAsking": pending, "files": list(context(root))}
+        if "supersedes" in brief:
+            previous = brief["supersedes"]
+            prompt["priorScopeForComparisonOnly"] = {k: previous[k] for k in ("request", "criteria", "paths")}
+            prompt["revision"] = ("Reassess the full new request, including changed assumptions. "
+                                  "Ask about gaps. Prior criteria are historical, not authority to implement.")
+        result = (infer or model)(INTERPRET, prompt)
         check(set(result) == {"summary", "questions", "criteria"})
         brief["summary"] = text(result["summary"], 800)
         pending.extend({"question": q, "choices": []} for q in strings(result["questions"], 4))

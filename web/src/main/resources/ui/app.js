@@ -28,6 +28,10 @@ function setDraft(rules) {
 }
 
 function clearEvidence(message) {
+  lastReport = null;
+  visibleGroups = [];
+  byId("check-tools").hidden = true;
+  byId("check-count").textContent = "";
   evidence.replaceChildren();
   summary.replaceChildren();
   summary.hidden = true;
@@ -36,80 +40,137 @@ function clearEvidence(message) {
   document.dispatchEvent(new CustomEvent("reviewer-run-report", {detail: null}));
 }
 
-function suiteDetails(suite) {
+const suiteTitles = {
+  "Redirect resolution": "When links open or expire",
+  "Link creation": "Which addresses are allowed",
+  "Create and resolve": "From creation to expiration"
+};
+const plainNames = {
+  "Expired link omits the redirect location": "An expired link sends no destination",
+  "Host suffix lookalike": "A different domain that starts with the allowed name",
+  "Embedded credentials": "An address containing a username",
+  "Unencrypted scheme": "HTTP instead of HTTPS",
+  "Host matching ignores case": "Uppercase domain names work too",
+  "Explicit default HTTPS port": "HTTPS with port 443 written out",
+  "Relative URL": "A path without a domain",
+  "Returned code resolves to the submitted URL": "The link opens the full original address",
+  "Create refuses the other host": "Reject a link to a different domain",
+  "Rejected creation leaves storage unchanged": "No extra link is saved after a rejection",
+};
+const resultWords = {201:"Link created",302:"Redirect",404:"Not found",410:"Expired",422:"Rejected",500:"Server error"};
+function outcome(value) {
+  if (value === "") return "No destination";
+  return Object.hasOwn(resultWords,value) ? resultWords[value] + " (" + value + ")" : String(value);
+}
+const searchChecks = byId("check-search");
+const filterChecks = byId("check-filter");
+const toggleSuites = byId("toggle-suites");
+let lastReport = null;
+let visibleGroups = [];
+
+function suiteDetails(suite, checks, searching) {
   const details = node("details");
   details.className = "suite";
-  details.open = !suite.passed;
+  details.open = !suite.passed || searching;
   const heading = node("summary");
-  const origin = node("span", (suite.status === "executed" ? "Executed" : "Reused") +
-    " · source run " + suite.sourceRun + " · revision " + suite.sourceRevision);
+  const name = suiteTitles[suite.label] || suite.label;
+  const failed = checks.filter(c => !c.passed).length;
+  const origin = node("span", suite.status === "executed" ? "Ran this time" : "Reused from run " + suite.sourceRun);
   origin.className = "origin";
-  heading.append(node("span", suite.label + " (" + suite.checkCount + ")"), origin);
+  const count = node("span", failed ? failed + " failed" : checks.length + " passed");
+  count.className = failed ? "failed" : "good";
+  heading.append(node("span", name), origin, count);
   const wrap = node("div");
   wrap.className = "table-wrap";
   wrap.tabIndex = 0;
   wrap.setAttribute("role", "region");
-  wrap.setAttribute("aria-label", suite.label + " checks, scrollable");
+  wrap.setAttribute("aria-label", name);
   const table = node("table");
-  table.setAttribute("aria-label", suite.label + " checks");
+  table.setAttribute("aria-label", name);
   const columns = table.createTHead().insertRow();
-  for (const label of ["Check", "Expected", "Actual", "Result"]) {
+  for (const label of ["What we tested", "Expected", "Actual", "Result"]) {
     const cell = node("th", label);
     cell.scope = "col";
     columns.append(cell);
   }
   const rows = table.createTBody();
-  for (const check of suite.checks) {
+  for (const check of checks) {
     const row = rows.insertRow();
-    // A bare HTTP status such as "302" is shown with its meaning ("302 redirect"); see url-list.js.
-    for (const value of [check.name, window.reviewerStatusLabel(check.expected), window.reviewerStatusLabel(check.actual), check.passed ? "Pass" : "Fail"]) {
-      row.insertCell().textContent = String(value);
+    const title = row.insertCell();
+    title.textContent = plainNames[check.name] || check.name.replace("Resolve the returned code", "Open the new link");
+    if (check.url) title.append(node("small", check.url));
+    for (const value of [outcome(check.expected), outcome(check.actual), check.passed ? "Pass" : "Fail"]) {
+      row.insertCell().textContent = value;
     }
     if (!check.passed) row.className = "failed";
   }
   wrap.append(table);
-  details.append(heading, wrap);
+  details.append(heading, wrap, node("p", suite.label + " · " +
+    (suite.status === "executed" ? "Executed" : "Reused") + " · Source run " + suite.sourceRun + ", revision " + suite.sourceRevision));
+  details.addEventListener("toggle", updateToggle);
   return details;
 }
 
-function render(result) {
-  const change = result.changed.map(key => ruleNames[key]).join(", ");
-  const metrics = node("div");
-  metrics.className = "metrics";
-  for (const [count, label] of [[result.executedChecks, "Executed checks"], [result.reusedChecks, "Reused checks"],
-    [result.totalChecks, "Fixed-suite checks"]]) {
-    const metric = node("div");
-    metric.className = "metric";
-    metric.append(node("strong", count), node("span", label));
-    metrics.append(metric);
+function updateToggle() {
+  toggleSuites.textContent = visibleGroups.every(group => group.open) ? "Collapse all" : "Expand all";
+  toggleSuites.disabled = !visibleGroups.length;
+}
+function listChecks() {
+  if (!lastReport) return;
+  const text = searchChecks.value.trim().toLowerCase();
+  const filter = filterChecks.value;
+  visibleGroups = [];
+  let count = 0;
+  for (const suite of [...lastReport.suites].sort((a,b) => Number(a.passed) - Number(b.passed))) {
+    const checks = suite.checks.filter(c => {
+      const fields = [suite.label, suiteTitles[suite.label], c.name, plainNames[c.name], c.url, outcome(c.expected), outcome(c.actual)];
+      return (!filter || (filter === "failed" ? !c.passed : suite.status === filter)) &&
+        fields.join(" ").toLowerCase().includes(text);
+    }).sort((a,b) => Number(a.passed) - Number(b.passed));
+    if (!checks.length) continue;
+    visibleGroups.push(suiteDetails(suite, checks, Boolean(text || filter)));
+    count += checks.length;
   }
-  const detail = result.previousRevision === 0 ? "First verification in this session." :
-    change ? "Changed since the previous run: " + change + "." : "Same rules as the previous run.";
-  const suites = result.suites.map(suiteDetails);
-  evidence.replaceChildren(node("p", detail + " These counts cover the fixed suites only; your short links and URL rows are " +
-    "counted in Test your URLs. Each check's URL is listed under Every URL under test."), metrics, ...suites);
-  const failedSuites = result.suites.filter(suite => !suite.passed).length;
-  const jumps = node("div");
-  jumps.className = "actions";
-  result.suites.forEach((suite, index) => {
-    if (suite.status !== "executed" && suite.passed) return;
-    const jump = node("button", (suite.passed ? "" : "Failed: ") + suite.label + (suite.status === "executed" ? " (executed)" : " (reused)"));
-    jump.type = "button";
-    jump.addEventListener("click", () => {
-      suites[index].open = true;
-      suites[index].querySelector("summary").focus();
-    });
-    jumps.append(jump);
+  evidence.replaceChildren(...visibleGroups);
+  byId("check-count").textContent = !count ? (filter === "failed" && !text ? "No failed checks in this run." : "No matching checks. Try another search or filter.") :
+    text || filter ? "Showing " + count + " of " + lastReport.totalChecks + " checks." : "Open a group to see what we expected and what happened.";
+  updateToggle();
+}
+searchChecks.addEventListener("input", listChecks);
+filterChecks.addEventListener("change", listChecks);
+toggleSuites.addEventListener("click", () => {
+  const open = visibleGroups.some(group => !group.open);
+  for (const group of visibleGroups) group.open = open;
+  updateToggle();
+});
+
+function render(result) {
+  const changes = result.changed.map(key => ruleNames[key]).join(", ");
+  const detail = result.previousRevision === 0 ? "First run." : changes ? "You changed the " + changes + "." : "The rules stayed the same.";
+  const failed = result.suites.flatMap(suite => suite.checks).filter(check => !check.passed).length;
+  const title = node("strong", (result.totalChecks - failed) + " of " + result.totalChecks + " checks passed");
+  const counts = node("p", result.executedChecks + " ran this time · " + result.reusedChecks + " reused from previous runs. " + detail);
+  const jump = node("button", failed ? "Review failures" : "See results");
+  jump.type = "button";
+  jump.addEventListener("click", () => {
+    searchChecks.value = "";
+    filterChecks.value = failed ? "failed" : "";
+    listChecks();
+    if (visibleGroups.length) {
+      visibleGroups[0].open = true;
+      visibleGroups[0].querySelector("summary").focus();
+    }
   });
-  summary.replaceChildren(node("p", "Executed " + result.executedChecks + " · Reused " + result.reusedChecks + " · Fixed-suite checks " +
-    result.totalChecks + ". " + (failedSuites ? failedSuites + " fixed suite" + (failedSuites > 1 ? "s" : "") + " failed. " :
-    "All fixed suites passed. ") + detail), streamLine, ...(jumps.children.length ? [node("p", "Jump to executed or failed checks:"), jumps] : []));
+  summary.replaceChildren(title, counts, jump, streamLine);
   writeStreamLine();
-  summary.className = failedSuites ? "run-summary failed" : "run-summary";
+  summary.className = failed ? "run-summary failed" : "run-summary";
   summary.hidden = false;
-  status.textContent = "Run " + result.run + " · revision " + result.revision +
-    (result.passed ? " · Fixed suites: All checks passed." : " · Fixed-suite verification failed.");
+  status.textContent = "Run " + result.run + (result.passed ? " · All checks passed." : " · " + failed + " failed. Review these first.");
   status.classList.toggle("failed", !result.passed);
+  lastReport = result;
+  byId("check-tools").hidden = false;
+  searchChecks.value = filterChecks.value = "";
+  listChecks();
   document.dispatchEvent(new CustomEvent("reviewer-run-report", {detail: result}));
 }
 
@@ -119,7 +180,8 @@ function plural(count, word) {
 
 /** One line for the session short links and URL rows, counted apart from the fixed-suite checks. */
 function writeStreamLine() {
-  const prefix = "Your URLs (separate from the fixed suites): ";
+  const prefix = "Your URLs · ";
+  streamLine.className = "url-counts";
   if (!streamState) {
     streamLine.textContent = prefix + "your short links and URL rows are tested under Test your URLs.";
     return;
@@ -139,7 +201,7 @@ function writeStreamLine() {
   const rowText = !rows.length ? "no URL rows" : count("tested") + " of " + plural(rows.length, "URL row") + " tested" +
     extra(count("unverified"), "unverified") + extra(count("pending"), "not tested yet") +
     (expected ? ", " + matched + " of " + plural(expected, "expectation") + " matched" : ", all observe only");
-  streamLine.textContent = prefix + linkText + "; " + rowText + ".";
+  streamLine.textContent = prefix + linkText + ". " + rowText + ".";
 }
 
 document.addEventListener("reviewer-stream-state", event => {
@@ -163,7 +225,7 @@ async function loadCurrent() {
     remember(response);
     setDraft(result ? result.rules : defaults);
     if (result) render(result);
-    else clearEvidence("Ready for the baseline. Click Run checks.");
+    else clearEvidence("Choose Run checks above to see your first results.");
     document.dispatchEvent(new Event("reviewer-check-session"));
     controls.disabled = false;
   } catch {
@@ -173,10 +235,10 @@ async function loadCurrent() {
   }
 }
 
-form.addEventListener("input", () => clearEvidence("Draft changed. Run checks to verify these rules."));
+form.addEventListener("input", () => clearEvidence("Rules changed. Run checks again to update results."));
 byId("baseline").addEventListener("click", () => {
   setDraft(defaults);
-  clearEvidence("Baseline draft restored. Run checks to verify it.");
+  clearEvidence("Default rules restored. Run checks to see updated results.");
 });
 refresh.addEventListener("click", loadCurrent);
 
@@ -186,7 +248,7 @@ form.addEventListener("submit", async event => {
   const values = new URLSearchParams();
   for (const field of Object.keys(defaults)) values.set(field, byId(field).value);
   controls.disabled = true;
-  clearEvidence("Running Java checks.");
+  clearEvidence("Checking sample links…");
   document.dispatchEvent(new Event("reviewer-checks-starting"));
   try {
     const response = await fetch("/api/run", {method: "POST", headers: {"If-Match": tag}, body: values});

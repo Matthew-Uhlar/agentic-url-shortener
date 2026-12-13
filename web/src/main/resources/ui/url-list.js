@@ -62,7 +62,12 @@
         unverified ? "Unverified" : !result ? "Pending" : !row.expected ? "Observed" : result.matched ? "Pass" : "Fail", "URL row " + (index + 1) + ", every URL under test"]);
     });
     body.replaceChildren();
+    const query = get("url-search").value.trim().toLowerCase();
+    const filter = get("url-filter").value === "all" ? "" : get("url-filter").value;
+    let shown = 0;
     for (const line of lines) {
+      if ((filter && filter !== line[4]) || !line.slice(0,5).join(" ").toLowerCase().includes(query)) continue;
+      shown++;
       const row = body.insertRow();
       line.slice(0, 5).forEach((value, column) => {
         const cell = row.insertCell();
@@ -74,11 +79,13 @@
     }
     const fixed = report ? lines.length - stream.links.length - stream.rows.length : 0;
     const count = (n, word) => n + " " + word + (n === 1 ? "" : "s");
-    get("all-urls-summary").textContent = count(lines.length, "URL") + " under test: " +
+    get("all-urls-summary").textContent = query || filter ? (shown ? "Showing " + shown + " of " + lines.length + " results." : "No matching results. Try a different search or filter.") : count(lines.length, "URL") + " under test: " +
       (report ? count(fixed, "fixed-suite check") : "fixed suites pending, run checks to list them") + ", " +
       count(stream.links.length, "short link") + " from this session, " + count(stream.rows.length, "URL row") + " of yours.";
   }
 
+  get("url-search").addEventListener("input", render);
+  get("url-filter").addEventListener("change", render);
   document.addEventListener("reviewer-run-report", event => { report = event.detail; render(); });
   document.addEventListener("reviewer-stream-state", event => { stream = event.detail; render(); });
   render();

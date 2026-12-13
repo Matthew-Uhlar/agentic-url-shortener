@@ -155,3 +155,100 @@ body.platform {overflow-wrap:anywhere}
   #platform-nav {gap:.05rem .6rem}
   #platform-nav summary::after {margin-left:.1rem}
 }
+
+/* Shared visual language for the standalone and connected tools. */
+:root {--ink:#192f48; --teal:#006c62; --line:#d5e0e7; --muted:#486074;
+  color:var(--ink); background:#f3f7fa; font:100%/1.53 "Segoe UI",system-ui,sans-serif}
+[hidden] {display:none!important}
+header,.platform header {background:#132f49;color:white}
+.brand,.bar {padding:1rem 0;gap:.5rem 1rem;flex-wrap:wrap}
+.brand strong,.bar strong {display:flex;align-items:center;gap:.7rem;font-size:1.06rem;letter-spacing:-.02em}
+.brand strong::before,.bar strong::before {content:"";width:1.1rem;height:.53rem;border:.16rem solid #6de5c8;
+  border-radius:2rem;transform:rotate(-40deg);box-shadow:.6rem 0 0 -.13rem #132f49,.6rem 0 0 .02rem #6de5c8;margin-right:.45rem}
+.brand span,.bar span {color:#d2e1ef}
+.wrap,.shell {width:min(calc(100% - 2.5rem),69rem);margin:auto}
+.platform h1,h1,.hero h2 {font:700 clamp(2rem,4vw,2.75rem)/1.14 "Segoe UI",system-ui,sans-serif;letter-spacing:-.04em}
+h2,.panel h2 {font-size:1.3rem;line-height:1.35}
+input,select,button,textarea,.platform :is(input,select,button,textarea) {border-color:#91a6b7;border-radius:.5rem;max-width:100%;min-width:0}
+input,select,textarea,.platform :is(input,select,textarea) {font-size:1rem;font-weight:400;color:var(--ink);min-height:2.85rem}
+button,.platform button {min-height:2.75rem;font-size:.95rem;color:#234762}
+button:hover,.platform button:hover {background:#edf6fc;border-color:#6696ba}
+button.primary,.platform button.primary,.platform button[type=submit],#safer-example {color:white;background:var(--teal);border-color:var(--teal)}
+button.primary:hover,.platform button.primary:hover,.platform button[type=submit]:hover,#safer-example:hover {background:#00544b}
+:focus-visible,.platform :focus-visible {outline:3px solid #2768c6;outline-offset:3px}
+.panel,#rules-panel section,#shortener-panel section {background:white;border:1px solid var(--line);border-radius:.85rem;
+  box-shadow:0 3px 7px #19355206,0 1px 2px #19355208}
+a,.platform a {color:#005c81;text-underline-offset:.2em}
+@media(max-width:38rem){
+ .wrap,.shell {width:calc(100% - 1.5rem)}
+ .brand,.bar {padding:.75rem 0}
+ .brand span,.bar span {display:none}
+ button,.platform button {font-size:.9rem}
+}
+
+#platform-nav {margin-bottom:1.65rem;border-color:#cedce6;gap:.2rem 1.4rem}
+#platform-nav>a,#platform-nav summary {color:#35526a;line-height:1.55}
+#platform-nav>a[aria-current],#platform-nav summary[aria-current] {color:var(--teal);box-shadow:inset 0 -3px var(--teal)}
+.platform .muted,.platform p {color:var(--muted)}
+.platform p.success,.platform p.error {padding:.8rem 1rem;border-radius:.5rem}
+.platform p.success {background:#e8f7f1;color:#06604c}
+.platform p.error {background:#fff1ef;color:#94231c}
+.platform p:empty {display:none}
+.platform .shortener {max-width:43rem}
+.shortener .panel {padding:clamp(1.25rem,4vw,2rem)}
+.shortener .hero {padding-top:clamp(.5rem,3vh,2rem);padding-bottom:.6rem}
+.shortener .hero p {margin-bottom:.65rem}
+#destination {font-size:1.06rem}
+#host-preview:not(:empty) {margin:.6rem 0 1rem}
+#link-result:not(:empty),.platform .note,.policy-strip {border-radius:.6rem}
+.platform .note {background:#f0f6fb;border:1px solid #d8e6f2}
+.platform .note p {margin:.3rem 0}
+#my-links-list li {flex-wrap:wrap}
+#my-links-list li>* {min-width:0}
+#restore-launch-state {background:transparent;border-color:#bacbd7;font-weight:550}
+.policy-strip {background:#e4f5f0;border:1px solid #bcdfd4;gap:.6rem}
+.policy-strip strong {display:inline-block}
+.policy-strip strong::before {content:"";display:inline-block;border-radius:50%;width:.55rem;height:.55rem;margin-right:.5rem;background:#077d60}
+.platform .presets button {min-height:2.4rem;font-size:.87rem;border-radius:.55rem;border-color:#c5d5e1;background:#f3f8fc}
+.platform .presets button:hover {border-color:#598ca7;background:#eff5ff}
+.platform #desk-open {border-color:var(--teal);color:var(--teal)}
+#source-entry {border-top:1px solid var(--line);margin-top:1rem;padding-top:.3rem}
+#proposal-submit {min-width:11rem}
+#review-card {border-top:3px solid var(--teal)}
+#review-tour {background:#f9fcff}
+#review-tour p {max-width:78ch}
+#results,#desk-review,#source-review {scroll-margin:1rem}
+#results .rule-checks li {border:1px solid var(--line);border-radius:.55rem;margin:.5rem 0;padding:0 .8rem}
+#results .rule-checks details {margin:0;border:0;padding:0}
+#results .rule-checks summary {padding:.85rem 0}
+#results .rule-checks details[open] {padding-bottom:.6rem}
+.platform .checks li {padding:1rem .25rem}
+.platform #desk-review input[type=checkbox],.platform input[type=checkbox] {width:1.2rem;height:1.2rem;min-height:0}
+#desk-detail>.request,#desk-status {border-left:3px solid #087f73;padding:.75rem 1rem;background:#f3f9fb}
+#desk-detail>details {border:1px solid var(--line);border-radius:.5rem;padding:.8rem 1rem}
+#desk-detail>.note {margin-bottom:.9rem}
+#desk-detail .note form {background:white;padding:.75rem;border-radius:.4rem}
+#desk-steps li {min-width:0;flex-basis:8rem}
+.platform pre {color:#213951;background:#f4f7fa;line-height:1.55}
+.platform dl dd {overflow-wrap:anywhere}
+@media(max-width:42rem){
+ #platform-nav {gap:.05rem .9rem;margin-bottom:1.25rem}
+ #platform-nav>a,#platform-nav summary {font-size:.89rem}
+ #platform-nav details {margin-left:0}
+ .work-heading {gap:.2rem}
+ .policy-strip {padding:.9rem}
+ #create button,#proposal-submit {width:100%}
+ .platform .panel,.platform details.panel {padding:1rem}
+ .platform .shortener .panel {padding:1.2rem}
+ #desk-steps {display:grid;grid-template-columns:1fr 1fr}
+}
+@media(max-width:32rem){
+ #platform-nav {display:grid;grid-template-columns:1fr 1fr;gap:0 .75rem}
+ #platform-nav>a,#platform-nav summary {text-align:center}
+ #platform-nav summary {padding:.65rem 0}
+}
+#link-result>a {display:inline-block;margin-right:1rem;overflow-wrap:anywhere;max-width:100%}
+#link-result>a+button {padding:.4rem .85rem;min-height:2.4rem}
+#link-result p {margin:.5rem 0}
+#link-result .actions {margin:.6rem 0}
+#platform-nav + .lede a {font-weight:650}

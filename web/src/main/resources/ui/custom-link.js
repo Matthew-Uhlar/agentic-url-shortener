@@ -106,6 +106,7 @@
 
   get("view-session-tests").addEventListener("click", () => {
     get("rules-tab").click();
+    get("view-links").click();
     get("stream-title").focus();
   });
   get("copy-link").addEventListener("click", async () => {

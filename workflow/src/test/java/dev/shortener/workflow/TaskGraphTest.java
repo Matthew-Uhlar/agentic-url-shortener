@@ -165,6 +165,64 @@ class TaskGraphTest {
         assertEquals("replay", w.store.output(id, "impl-code").path("source").asText());
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void supersededSourceKeepsHistoryAndCannotPromoteOrResume(boolean approved) throws Exception {
+        World w = new World(jdbc, tx, tmp.resolve("w"), 3);
+        // Disposable test keys. No operator exchange or actual reviewer is involved.
+        var generator = java.security.KeyPairGenerator.getInstance("Ed25519");
+        var technical = generator.generateKeyPair();
+        var owner = generator.generateKeyPair();
+        Path dir = twoTaskScenario("signed-source", false, null);
+        Path replay = dir.resolve("replay");
+        String briefSha = Digests.sha256(Files.writeString(replay.resolve("brief.json"), "{}"));
+        Path planFile = replay.resolve("plan.json");
+        var plan = (com.fasterxml.jackson.databind.node.ObjectNode) RunStore.JSON.readTree(Files.readAllBytes(planFile));
+        plan.put("briefSha256", briefSha);
+        for (var task : plan.path("tasks")) {
+            Path fixture = replay.resolve("tasks").resolve(task.path("id").asText() + ".json");
+            ((com.fasterxml.jackson.databind.node.ObjectNode) task).put("sha256", Digests.sha256(fixture));
+        }
+        String planSha = Digests.sha256(Files.writeString(planFile, plan.toString()));
+        Path spec = dir.resolve("scenario.json");
+        var scenario = RunStore.JSON.readTree(Files.readAllBytes(spec));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) scenario.path("proposal"))
+                .put("generated", true).put("origin", "operator-model").put("briefSha256", briefSha).put("planSha256", planSha)
+                .put("technicalKey", SourceReviewTest.publicHex(technical)).put("ownerKey", SourceReviewTest.publicHex(owner));
+        Files.writeString(spec, scenario.toString());
+        UUID id = toReview(w, dir);
+        var before = w.binding(id);
+        String next = "e".repeat(64);
+        assertFalse(w.control().supersede(id, before, next).accepted());
+        String proof = signedDecision(w.run(id), technical, "TECHNICAL", "codex");
+        assertTrue(w.gate.decide(id, TECHNICAL, "codex", ApprovalGate.Decision.APPROVE, before, proof).accepted());
+        if (approved) {
+            assertTrue(w.gate.decide(id, OWNER, "owner", ApprovalGate.Decision.APPROVE, before,
+                    signedDecision(w.run(id), owner, "OWNER", "owner")).accepted());
+        }
+        assertFalse(w.control().supersede(id, before, "invalid").accepted());
+        var result = w.control().supersede(id, before, next);
+        assertTrue(result.accepted(), result.reason());
+        assertEquals(State.STOPPED, w.run(id).state());
+        assertEquals(2, w.run(id).planRevision());
+        assertNull(w.run(id).evidenceSha256());
+        assertEquals(approved ? 2 : 1, w.store.approvals(id).size());
+        assertEquals(1, w.events(id, "SOURCE_SUPERSEDED"));
+        assertFalse(w.control().resume(id, "owner", "cannot renew this scope").accepted());
+        assertFalse(w.control().replan(id, "owner", null, null, "old scope").accepted());
+        assertFalse(w.control().supersede(id, before, next).accepted());
+        assertFalse(w.gate.decide(id, TECHNICAL, "codex", ApprovalGate.Decision.APPROVE, before, proof).accepted());
+        assertEquals(State.STOPPED, w.engine().drive(id));
+        assertTrue(w.store.promotion(id).isEmpty());
+    }
+
+    private static String signedDecision(RunRecord run, java.security.KeyPair key, String role, String actor) throws Exception {
+        var signer = java.security.Signature.getInstance("Ed25519");
+        signer.initSign(key.getPrivate());
+        signer.update(SourceReview.message(run, role, actor, "APPROVE").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return java.util.Base64.getEncoder().encodeToString(signer.sign());
+    }
+
     @Test
     void replanningOneTaskKeepsTheIndependentOneAndMakesOldApprovalsStale() throws Exception {
         World w = new World(jdbc, tx, tmp.resolve("w"), 3);

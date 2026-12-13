@@ -63,7 +63,10 @@ public final class ReviewerHttpTest {
 
     private void verify() throws Exception {
         var home = send(request("/").GET().build(), 200);
-        require(home.body().contains("Review a rule change"), "reviewer page");
+        require(home.body().contains("Try a rule change"), "reviewer page");
+        for (String id : java.util.List.of("view-rules", "view-links", "view-all", "check-search", "check-filter")) {
+            require(home.body().contains("id=\"" + id + "\""), "reviewer navigation and filters: " + id);
+        }
         require(header(home, "Content-Security-Policy").contains("frame-ancestors 'none'"), "framing disabled");
         require(header(home, "Cache-Control").equals("no-store"), "fresh evidence");
         require(header(send(request("/app.js").GET().build(), 200), "Content-Type").startsWith("text/javascript"), "script");
