@@ -60,7 +60,7 @@ In a [separate replan](evidence/publication/replan-observed.json), the workflow 
 
 The [revised hostname example](../evidence/revision-demo/README.md) uses new model output and a real isolated worker. It compares two generations from the same input, then changes the request before promotion. Unlike the replay above, this creates a linked run with a fresh plan and stops the earlier one. It used the operator tools directly. The recorded website session remains a separate example.
 
-The [Spring launcher](../spring-demo/README.md) starts a local service, applies three migrations and exposes a health check. Three short loopback trials each sent 200 timed redirects using four clients. Each showed 201 recorded clicks including warm-up and retained the data after the application restarted. Measured p95 latency ranged from 3.55 to 4.42 ms. This tests a local setup, with no claim about production load or uptime.
+The [Spring launcher](../spring-demo/README.md) starts a local service, applies three migrations and exposes a health check. Three short loopback trials each sent 200 timed redirects using four clients. Each showed 201 recorded clicks including warm-up and retained the data after the application restarted. Measured p95 latency ranged from 3.53 to 4.19 ms. This tests a local setup, with no claim about production load or uptime.
 
 The [manual CI workflow](../.github/workflows/reviewer-checks.yml) builds and tests the application. Its [security checks](../review-ci/README.md) cover selected Python rules, possible secrets in the exported source, packaged dependencies and the application image. The workflow requests a signed report after passing checks. These are separate from the per-change policy checks and from the historical signatures.
 
